@@ -2,13 +2,13 @@ import {
     LayoutDashboard,
     Network,
     FileText,
+    History,
     Search,
-    Settings,
     Plus,
     Bell,
     ChevronDown,
 } from "lucide-react";
-import { NavLink, Outlet } from "react-router-dom";
+import { Link, NavLink, Outlet, useLocation } from "react-router-dom";
 import "./AppLayout.css";
 
 const navigation = [
@@ -16,9 +16,17 @@ const navigation = [
     { label: "Project Brief", path: "/brief", icon: FileText },
     { label: "Provenance Graph", path: "/graph", icon: Network },
     { label: "Scope Drift", path: "/scope-drift", icon: Search },
+    { label: "Brief History", path: "/history", icon: History },
 ];
 
 function AppLayout() {
+    const location = useLocation();
+    const currentPage = navigation.find(({ path }) =>
+        path === "/"
+            ? location.pathname === "/"
+            : location.pathname.startsWith(path),
+    )?.label ?? "Workspace";
+
     return (
         <div className="app-layout">
             <aside className="sidebar">
@@ -27,10 +35,10 @@ function AppLayout() {
                     <span>BriefReady</span>
                 </div>
 
-                <button className="new-project-button">
+                <Link className="new-project-button" to="/brief">
                     <Plus size={18} />
                     <span>New project</span>
-                </button>
+                </Link>
 
                 <p className="nav-heading">WORKSPACE</p>
 
@@ -50,17 +58,11 @@ function AppLayout() {
                     ))}
                 </nav>
 
-                <div className="sidebar-bottom">
-                    <NavLink to="/settings" className="nav-link">
-                        <Settings size={18} />
-                        <span>Settings</span>
-                    </NavLink>
-                </div>
             </aside>
 
             <div className="main-area">
                 <header className="topbar">
-                    <div className="breadcrumb">Workspace / Overview</div>
+                    <div className="breadcrumb">Workspace / {currentPage}</div>
 
                     <div className="topbar-actions">
                         <button className="icon-button" aria-label="Notifications">

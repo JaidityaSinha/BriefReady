@@ -2,9 +2,13 @@ import axios from "axios";
 import type {
     BriefVersionResponse,
     BriefVersionSummary,
+    ClarificationResponse,
     EvidenceResponse,
+    PersistedAnalysisResponse,
+    ProjectDashboardItem,
     ProjectGraphResponse,
     ProjectSummary,
+    RequirementResponse,
     ScopeChangeResponse,
     ScopeDriftAnalysisResponse,
 } from "../types/api";
@@ -16,6 +20,110 @@ const api = axios.create({
 
 export async function getProjects(): Promise<ProjectSummary[]> {
     const response = await api.get<ProjectSummary[]>("/projects");
+    return response.data;
+}
+
+export async function getProjectDashboard(): Promise<ProjectDashboardItem[]> {
+    const response = await api.get<ProjectDashboardItem[]>("/projects/dashboard");
+    return response.data;
+}
+
+export async function createAnalysis(
+    projectRequest: string,
+): Promise<PersistedAnalysisResponse> {
+    const response = await api.post<PersistedAnalysisResponse>("/analysis", {
+        projectRequest,
+    });
+    return response.data;
+}
+
+export async function getProject(
+    projectId: string,
+): Promise<ProjectSummary> {
+    const response = await api.get<ProjectSummary>(`/projects/${projectId}`);
+    return response.data;
+}
+
+export async function getProjectRequirements(
+    projectId: string,
+): Promise<RequirementResponse[]> {
+    const response = await api.get<RequirementResponse[]>(
+        `/projects/${projectId}/requirements`,
+    );
+    return response.data;
+}
+
+export async function getProjectClarifications(
+    projectId: string,
+): Promise<ClarificationResponse[]> {
+    const response = await api.get<ClarificationResponse[]>(
+        `/projects/${projectId}/clarifications`,
+    );
+    return response.data;
+}
+
+export async function createRequirement(
+    projectId: string,
+    title: string,
+    description: string,
+): Promise<RequirementResponse> {
+    const response = await api.post<RequirementResponse>(
+        `/projects/${projectId}/requirements`,
+        { title, description },
+    );
+    return response.data;
+}
+
+export async function updateRequirement(
+    projectId: string,
+    requirementId: string,
+    title: string,
+    description: string,
+): Promise<RequirementResponse> {
+    const response = await api.put<RequirementResponse>(
+        `/projects/${projectId}/requirements/${requirementId}`,
+        { title, description },
+    );
+    return response.data;
+}
+
+export async function reviewRequirement(
+    projectId: string,
+    requirementId: string,
+    decision: "approve" | "reject",
+): Promise<RequirementResponse> {
+    const response = await api.post<RequirementResponse>(
+        `/projects/${projectId}/requirements/${requirementId}/${decision}`,
+    );
+    return response.data;
+}
+
+export async function deleteRequirement(
+    projectId: string,
+    requirementId: string,
+): Promise<void> {
+    await api.delete(`/projects/${projectId}/requirements/${requirementId}`);
+}
+
+export async function answerClarification(
+    projectId: string,
+    clarificationId: string,
+    answer: string,
+): Promise<ClarificationResponse> {
+    const response = await api.put<ClarificationResponse>(
+        `/projects/${projectId}/clarifications/${clarificationId}/answer`,
+        { answer },
+    );
+    return response.data;
+}
+
+export async function resolveClarification(
+    projectId: string,
+    clarificationId: string,
+): Promise<ClarificationResponse> {
+    const response = await api.post<ClarificationResponse>(
+        `/projects/${projectId}/clarifications/${clarificationId}/resolve`,
+    );
     return response.data;
 }
 

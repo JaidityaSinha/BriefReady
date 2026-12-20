@@ -7,14 +7,16 @@ import {
     getProjects,
     reviewScopeChange,
 } from "../services/projectApi";
+import { useSearchParams } from "react-router-dom";
 import type { ProjectSummary, ScopeChangeResponse } from "../types/api";
 import "./ScopeDriftPage.css";
 
 const EMPTY_CHANGES: ScopeChangeResponse[] = [];
 
 function ScopeDriftPage() {
+    const [searchParams, setSearchParams] = useSearchParams();
+    const projectId = searchParams.get("projectId") ?? "";
     const [projects, setProjects] = useState<ProjectSummary[]>([]);
-    const [projectId, setProjectId] = useState("");
     const [projectsLoading, setProjectsLoading] = useState(true);
     const [changes, setChanges] = useState<ScopeChangeResponse[]>(EMPTY_CHANGES);
     const [requestText, setRequestText] = useState("");
@@ -31,7 +33,12 @@ function ScopeDriftPage() {
                 if (!active) return;
                 setProjects(result);
                 setChangesLoading(result.length > 0);
-                setProjectId((current) => current || result[0]?.id || "");
+                setSearchParams((current) => {
+                    if (current.get("projectId") || !result[0]) return current;
+                    const next = new URLSearchParams(current);
+                    next.set("projectId", result[0].id);
+                    return next;
+                }, { replace: true });
             })
             .catch((loadError: unknown) => {
                 if (active) setError(getApiErrorMessage(loadError));
@@ -42,7 +49,7 @@ function ScopeDriftPage() {
         return () => {
             active = false;
         };
-    }, []);
+    }, [setSearchParams]);
 
     useEffect(() => {
         if (!projectId) {
@@ -73,7 +80,7 @@ function ScopeDriftPage() {
     ).length;
 
     function selectProject(nextProjectId: string) {
-        setProjectId(nextProjectId);
+        setSearchParams(nextProjectId ? { projectId: nextProjectId } : {});
         setChanges(EMPTY_CHANGES);
         setChangesLoading(Boolean(nextProjectId));
         setError(null);

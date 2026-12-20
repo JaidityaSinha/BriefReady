@@ -11,15 +11,8 @@ import OverviewPage from "./pages/OverviewPage";
 
 const ProvenanceGraphPage = lazy(() => import("./pages/ProvenanceGraphPage"));
 const ScopeDriftPage = lazy(() => import("./pages/ScopeDriftPage"));
-
-function PlaceholderPage({ title }: { title: string }) {
-  return (
-      <div>
-        <h1>{title}</h1>
-        <p>This workspace module is under development.</p>
-      </div>
-  );
-}
+const ProjectBriefPage = lazy(() => import("./pages/ProjectBriefPage"));
+const BriefHistoryPage = lazy(() => import("./pages/BriefHistoryPage"));
 
 function App() {
   return (
@@ -29,7 +22,19 @@ function App() {
             <Route path="/" element={<OverviewPage />} />
             <Route
                 path="/brief"
-                element={<PlaceholderPage title="Project Brief" />}
+                element={
+                    <Suspense fallback={<p role="status">Loading project brief…</p>}>
+                        <ProjectBriefPage />
+                    </Suspense>
+                }
+            />
+            <Route
+                path="/history"
+                element={
+                    <Suspense fallback={<p role="status">Loading brief history…</p>}>
+                        <BriefHistoryPage />
+                    </Suspense>
+                }
             />
             <Route
                 path="/graph"
@@ -46,10 +51,6 @@ function App() {
                         <ScopeDriftPage />
                     </Suspense>
                 }
-            />
-            <Route
-                path="/settings"
-                element={<PlaceholderPage title="Settings" />}
             />
           </Route>
 

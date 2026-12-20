@@ -1,6 +1,7 @@
 package com.briefready.backend.controller;
 
 import com.briefready.backend.dto.response.*;
+import com.briefready.backend.service.ProjectDashboardService;
 import com.briefready.backend.service.ProjectReadService;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
@@ -13,9 +14,18 @@ import java.util.UUID;
 public class ProjectController {
 
     private final ProjectReadService projectReadService;
+    private final ProjectDashboardService projectDashboardService;
 
-    public ProjectController(ProjectReadService projectReadService) {
+    public ProjectController(
+            ProjectReadService projectReadService,
+            ProjectDashboardService projectDashboardService) {
         this.projectReadService = projectReadService;
+        this.projectDashboardService = projectDashboardService;
+    }
+
+    @GetMapping("/dashboard")
+    public ResponseEntity<List<ProjectDashboardItemDTO>> getDashboard() {
+        return ResponseEntity.ok(projectDashboardService.getDashboard());
     }
 
     @GetMapping

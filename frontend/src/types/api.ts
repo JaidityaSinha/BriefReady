@@ -6,6 +6,102 @@ export interface ProjectSummary {
     updatedAt: string;
 }
 
+export interface ProjectDashboardItem {
+    id: string;
+    name: string;
+    updatedAt: string;
+    requirementCount: number;
+    pendingApprovalCount: number;
+    openClarificationCount: number;
+    pendingScopeChangeCount: number;
+}
+
+export interface AnalysisEvidence {
+    tempId: string;
+    text: string;
+    startOffset: number;
+    endOffset: number;
+}
+
+export interface AnalysisRequirement {
+    tempId: string;
+    title: string;
+    description: string;
+    classification: "EXPLICIT" | "INFERRED" | "UNCLEAR";
+    evidence: AnalysisEvidence[];
+    confidence: number;
+}
+
+export interface AnalysisClarification {
+    tempId: string;
+    phrase: string;
+    issue: string;
+    question: string;
+}
+
+export interface AnalysisMissingDecision {
+    tempId: string;
+    topic: string;
+    question: string;
+}
+
+export interface AnalysisConflict {
+    tempId: string;
+    description: string;
+    firstStatement: string;
+    secondStatement: string;
+    question: string;
+}
+
+export interface AnalysisDeliverable {
+    tempId: string;
+    title: string;
+    description: string;
+    basedOn: string[];
+}
+
+export interface AnalysisResponse {
+    projectOverview: string;
+    requirements: AnalysisRequirement[];
+    ambiguities: AnalysisClarification[];
+    missingDecisions: AnalysisMissingDecision[];
+    conflicts: AnalysisConflict[];
+    suggestedDeliverables: AnalysisDeliverable[];
+    suggestedRelationships: Array<{
+        sourceTempId: string;
+        targetTempId: string;
+        type: string;
+        reason: string;
+    }>;
+}
+
+export interface PersistedAnalysisResponse {
+    projectId: string;
+    analysis: AnalysisResponse;
+}
+
+export interface RequirementResponse {
+    id: string;
+    projectId: string;
+    title: string;
+    description: string | null;
+    status: string;
+    approvalStatus: "PENDING" | "APPROVED" | "REJECTED";
+    sourceText: string | null;
+    createdAt: string;
+}
+
+export interface ClarificationResponse {
+    id: string;
+    projectId: string;
+    requirementId: string | null;
+    question: string;
+    answer: string | null;
+    status: "OPEN" | "ANSWERED" | "RESOLVED" | "DISMISSED";
+    context: string | null;
+    createdAt: string;
+}
+
 export type GraphNodeType =
     | "SOURCE"
     | "REQUIREMENT"
@@ -80,10 +176,22 @@ export interface SnapshotDecision {
     approvalStatus: string;
 }
 
+export interface SnapshotDeliverable {
+    tempId: string;
+    title: string;
+    description: string;
+    basedOn: string[];
+}
+
 export interface BriefSnapshot {
+    projectName?: string;
+    projectOverview?: string;
+    originalRequest?: string;
     requirements?: SnapshotRequirement[];
     clarifications?: SnapshotClarification[];
     decisions?: SnapshotDecision[];
+    conflicts?: Array<string | { description?: string }>;
+    suggestedDeliverables?: SnapshotDeliverable[];
 }
 
 export interface BriefVersionResponse {

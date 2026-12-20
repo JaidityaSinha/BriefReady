@@ -41,6 +41,9 @@ public class Clarification {
     @Column(nullable = false)
     private LocalDateTime createdAt;
 
+    @Column(columnDefinition = "TEXT")
+    private String context;
+
     @PrePersist
     protected void onCreate() {
         createdAt = LocalDateTime.now();

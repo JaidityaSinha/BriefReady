@@ -40,6 +40,9 @@ public class RequirementRelation {
     @Column(nullable = false, length = 40)
     private RelationType relationType;
 
+    @Column(columnDefinition = "TEXT")
+    private String reason;
+
     @Column(nullable = false)
     private LocalDateTime createdAt;
 

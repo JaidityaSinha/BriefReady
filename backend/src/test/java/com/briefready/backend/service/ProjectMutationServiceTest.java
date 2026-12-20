@@ -1,0 +1,274 @@
+package com.briefready.backend.service;
+
+import com.briefready.backend.dto.request.*;
+import com.briefready.backend.entity.*;
+import com.briefready.backend.enums.*;
+import com.briefready.backend.exception.ResourceConflictException;
+import com.briefready.backend.repository.*;
+import org.junit.jupiter.api.Test;
+
+import java.util.List;
+import java.util.Optional;
+import java.util.UUID;
+
+import static org.junit.jupiter.api.Assertions.*;
+import static org.mockito.ArgumentMatchers.*;
+import static org.mockito.Mockito.*;
+
+class ProjectMutationServiceTest {
+
+    @Test
+    void createsManualRequirementAsMissingAndPending() {
+        UUID projectId = UUID.randomUUID();
+        Project project = Project.builder().id(projectId).name("Project").build();
+        ProjectRepository projects = mock(ProjectRepository.class);
+        RequirementRepository requirements = mock(RequirementRepository.class);
+        BriefVersioningService versioning = mock(BriefVersioningService.class);
+        when(projects.findById(projectId)).thenReturn(Optional.of(project));
+        when(requirements.save(any(Requirement.class))).thenAnswer(invocation -> {
+            Requirement requirement = invocation.getArgument(0);
+            requirement.setId(UUID.randomUUID());
+            return requirement;
+        });
+        ProjectMutationService service = service(
+                projects, requirements, mock(EvidenceRepository.class),
+                mock(ClarificationRepository.class), mock(DecisionRepository.class),
+                mock(RequirementRelationRepository.class), versioning);
+
+        var result = service.createRequirement(projectId,
+                CreateRequirementRequest.builder()
+                        .title("  New requirement  ")
+                        .description("A manual addition.")
+                        .build());
+
+        assertEquals("New requirement", result.getTitle());
+        assertEquals(RequirementStatus.INFERRED, result.getStatus());
+        assertEquals(ApprovalStatus.PENDING, result.getApprovalStatus());
+        assertEquals(RequirementStatus.INFERRED, result.getStatus());
+        verify(versioning).createNextVersion(project,
+                "Requirement added: New requirement");
+    }
+
+    @Test
+    void approvalChangesAreVersionedOnlyWhenStateChanges() {
+        UUID projectId = UUID.randomUUID();
+        UUID requirementId = UUID.randomUUID();
+        Project project = Project.builder().id(projectId).build();
+        Requirement requirement = Requirement.builder()
+                .id(requirementId)
+                .project(project)
+                .title("Login")
+                .status(RequirementStatus.CONFIRMED)
+                .approvalStatus(ApprovalStatus.PENDING)
+                .build();
+        RequirementRepository requirements = mock(RequirementRepository.class);
+        BriefVersioningService versioning = mock(BriefVersioningService.class);
+        when(requirements.findById(requirementId))
+                .thenReturn(Optional.of(requirement));
+        when(requirements.save(requirement)).thenReturn(requirement);
+        ProjectMutationService service = service(
+                mock(ProjectRepository.class), requirements,
+                mock(EvidenceRepository.class), mock(ClarificationRepository.class),
+                mock(DecisionRepository.class),
+                mock(RequirementRelationRepository.class), versioning);
+
+        assertEquals(ApprovalStatus.APPROVED,
+                service.approveRequirement(projectId, requirementId)
+                        .getApprovalStatus());
+        service.approveRequirement(projectId, requirementId);
+
+        verify(requirements, times(1)).save(requirement);
+        verify(versioning, times(1)).createNextVersion(
+                project, "Requirement approved: Login");
+    }
+
+    @Test
+    void editingAnApprovedRequirementReturnsItToPendingReview() {
+        UUID projectId = UUID.randomUUID();
+        UUID requirementId = UUID.randomUUID();
+        Project project = Project.builder().id(projectId).build();
+        Requirement requirement = Requirement.builder()
+                .id(requirementId)
+                .project(project)
+                .title("Original")
+                .description("Original wording.")
+                .status(RequirementStatus.CONFIRMED)
+                .approvalStatus(ApprovalStatus.APPROVED)
+                .build();
+        RequirementRepository requirements = mock(RequirementRepository.class);
+        BriefVersioningService versioning = mock(BriefVersioningService.class);
+        when(requirements.findById(requirementId))
+                .thenReturn(Optional.of(requirement));
+        when(requirements.save(requirement)).thenReturn(requirement);
+        ProjectMutationService service = service(
+                mock(ProjectRepository.class), requirements,
+                mock(EvidenceRepository.class), mock(ClarificationRepository.class),
+                mock(DecisionRepository.class),
+                mock(RequirementRelationRepository.class), versioning);
+
+        var result = service.updateRequirement(projectId, requirementId,
+                UpdateRequirementRequest.builder()
+                        .title("Revised")
+                        .description("New wording.")
+                        .build());
+
+        assertEquals(ApprovalStatus.PENDING, result.getApprovalStatus());
+        verify(versioning).createNextVersion(
+                project, "Requirement updated: Revised");
+    }
+
+    @Test
+    void answersClarificationWithoutFabricatingDecisionAndRequiresAnswerForDecision() {
+        UUID projectId = UUID.randomUUID();
+        UUID clarificationId = UUID.randomUUID();
+        Project project = Project.builder().id(projectId).build();
+        Clarification clarification = Clarification.builder()
+                .id(clarificationId)
+                .project(project)
+                .question("Which login provider?")
+                .status(ClarificationStatus.OPEN)
+                .build();
+        ClarificationRepository clarifications =
+                mock(ClarificationRepository.class);
+        DecisionRepository decisions = mock(DecisionRepository.class);
+        BriefVersioningService versioning = mock(BriefVersioningService.class);
+        when(clarifications.findById(clarificationId))
+                .thenReturn(Optional.of(clarification));
+        when(clarifications.save(clarification)).thenReturn(clarification);
+        ProjectMutationService service = service(
+                mock(ProjectRepository.class),
+                mock(RequirementRepository.class), mock(EvidenceRepository.class),
+                clarifications, decisions,
+                mock(RequirementRelationRepository.class), versioning);
+
+        var answered = service.answerClarification(
+                projectId, clarificationId,
+                ClarificationAnswerRequest.builder()
+                        .answer("Use the client's existing provider.")
+                        .build());
+
+        assertEquals(ClarificationStatus.ANSWERED, answered.getStatus());
+        assertEquals("Use the client's existing provider.", answered.getAnswer());
+        verifyNoInteractions(decisions);
+
+        when(decisions.save(any(Decision.class))).thenAnswer(invocation -> {
+            Decision decision = invocation.getArgument(0);
+            decision.setId(UUID.randomUUID());
+            return decision;
+        });
+        var decision = service.createDecision(
+                projectId, clarificationId,
+                CreateDecisionRequest.builder()
+                        .decisionText("Use the existing provider.")
+                        .build());
+
+        assertEquals(ApprovalStatus.PENDING, decision.getApprovalStatus());
+        verify(versioning, times(2)).createNextVersion(
+                eq(project), anyString());
+    }
+
+    @Test
+    void cannotRecordDecisionOrResolveClarificationBeforeAnswer() {
+        UUID projectId = UUID.randomUUID();
+        UUID clarificationId = UUID.randomUUID();
+        Clarification clarification = Clarification.builder()
+                .id(clarificationId)
+                .project(Project.builder().id(projectId).build())
+                .question("Which payment provider?")
+                .status(ClarificationStatus.OPEN)
+                .build();
+        ClarificationRepository clarifications =
+                mock(ClarificationRepository.class);
+        BriefVersioningService versioning = mock(BriefVersioningService.class);
+        when(clarifications.findById(clarificationId))
+                .thenReturn(Optional.of(clarification));
+        ProjectMutationService service = service(
+                mock(ProjectRepository.class),
+                mock(RequirementRepository.class), mock(EvidenceRepository.class),
+                clarifications, mock(DecisionRepository.class),
+                mock(RequirementRelationRepository.class), versioning);
+
+        assertThrows(ResourceConflictException.class,
+                () -> service.resolveClarification(projectId, clarificationId));
+        assertThrows(ResourceConflictException.class,
+                () -> service.createDecision(projectId, clarificationId,
+                        CreateDecisionRequest.builder()
+                                .decisionText("Use Provider A")
+                                .build()));
+        verifyNoInteractions(versioning);
+    }
+
+    @Test
+    void deletingRequirementCleansGraphAndEvidenceButPreservesClarification() {
+        UUID projectId = UUID.randomUUID();
+        UUID requirementId = UUID.randomUUID();
+        Project project = Project.builder().id(projectId).build();
+        Requirement requirement = Requirement.builder()
+                .id(requirementId)
+                .project(project)
+                .title("Remove me")
+                .status(RequirementStatus.INFERRED)
+                .approvalStatus(ApprovalStatus.PENDING)
+                .build();
+        Evidence evidence = Evidence.builder()
+                .id(UUID.randomUUID())
+                .project(project)
+                .requirement(requirement)
+                .sourceText("evidence")
+                .build();
+        Clarification clarification = Clarification.builder()
+                .id(UUID.randomUUID())
+                .project(project)
+                .requirement(requirement)
+                .question("Retain this question")
+                .status(ClarificationStatus.OPEN)
+                .build();
+        RequirementRelation relation = RequirementRelation.builder()
+                .id(UUID.randomUUID())
+                .project(project)
+                .sourceNodeId(requirementId)
+                .sourceNodeType("REQUIREMENT")
+                .targetNodeId(evidence.getId())
+                .targetNodeType("EVIDENCE")
+                .relationType(RelationType.EXTRACTED_FROM)
+                .build();
+        RequirementRepository requirements = mock(RequirementRepository.class);
+        EvidenceRepository evidences = mock(EvidenceRepository.class);
+        ClarificationRepository clarifications =
+                mock(ClarificationRepository.class);
+        RequirementRelationRepository relations =
+                mock(RequirementRelationRepository.class);
+        BriefVersioningService versioning = mock(BriefVersioningService.class);
+        when(requirements.findById(requirementId))
+                .thenReturn(Optional.of(requirement));
+        when(evidences.findByProjectId(projectId)).thenReturn(List.of(evidence));
+        when(clarifications.findByProjectId(projectId))
+                .thenReturn(List.of(clarification));
+        when(relations.findByProjectId(projectId)).thenReturn(List.of(relation));
+        ProjectMutationService service = service(
+                mock(ProjectRepository.class), requirements, evidences,
+                clarifications, mock(DecisionRepository.class), relations,
+                versioning);
+
+        service.deleteRequirement(projectId, requirementId);
+
+        assertNull(clarification.getRequirement());
+        verify(relations).deleteAll(List.of(relation));
+        verify(evidences).deleteAll(List.of(evidence));
+        verify(requirements).delete(requirement);
+        verify(versioning).createNextVersion(
+                project, "Requirement removed: Remove me");
+    }
+
+    private ProjectMutationService service(
+            ProjectRepository projects,
+            RequirementRepository requirements,
+            EvidenceRepository evidence,
+            ClarificationRepository clarifications,
+            DecisionRepository decisions,
+            RequirementRelationRepository relations,
+            BriefVersioningService versioning) {
+        return new ProjectMutationService(projects, requirements, evidence,
+                clarifications, decisions, relations, versioning);
+    }
+}

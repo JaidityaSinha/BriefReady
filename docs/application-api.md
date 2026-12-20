@@ -1,0 +1,87 @@
+# BriefReady Application API
+
+Spring Boot is the application API and source of truth. AI analysis output is validated before it is persisted. The FastAPI contract remains documented separately in `api-contract.md`.
+
+## Analysis
+
+`POST /api/v1/analysis`
+
+```json
+{
+  "projectRequest": "Build a modern website..."
+}
+```
+
+Returns the persisted project identifier with the original analysis:
+
+```json
+{
+  "projectId": "uuid",
+  "analysis": {}
+}
+```
+
+## Project and brief retrieval
+
+| Method | Route | Response |
+|---|---|---|
+| GET | `/api/v1/projects/{projectId}` | Project details |
+| GET | `/api/v1/projects/{projectId}/requirements` | Requirements and approval state |
+| GET | `/api/v1/projects/{projectId}/evidence` | Exact evidence text and source offsets |
+| GET | `/api/v1/projects/{projectId}/clarifications` | Questions, answers, context, and status |
+| GET | `/api/v1/projects/{projectId}/graph` | Persisted graph nodes and validated edges |
+| GET | `/api/v1/projects/{projectId}/versions` | Version summaries, newest first |
+| GET | `/api/v1/projects/{projectId}/versions/{versionNumber}` | Historical snapshot JSON |
+
+Graph node types are `SOURCE`, `REQUIREMENT`, `EVIDENCE`, `CLARIFICATION`, and `DECISION`. Each edge includes its persisted relation type and optional reason.
+
+## Requirement edits and approvals
+
+| Method | Route | Behavior |
+|---|---|---|
+| POST | `/api/v1/projects/{projectId}/requirements` | Add a requirement as `INFERRED` and `PENDING` |
+| PUT | `/api/v1/projects/{projectId}/requirements/{requirementId}` | Update title/description; reset approval to `PENDING` |
+| POST | `/api/v1/projects/{projectId}/requirements/{requirementId}/approve` | Approve a requirement |
+| POST | `/api/v1/projects/{projectId}/requirements/{requirementId}/reject` | Reject a requirement |
+| DELETE | `/api/v1/projects/{projectId}/requirements/{requirementId}` | Delete requirement and its evidence/edges |
+
+Create and update requirement bodies:
+
+```json
+{
+  "title": "User authentication",
+  "description": "Users can log in."
+}
+```
+
+Deleting a requirement removes its evidence and graph edges. Related clarifications and decisions are retained; the clarification is detached from the deleted requirement.
+
+## Clarifications and decisions
+
+| Method | Route | Behavior |
+|---|---|---|
+| PUT | `/api/v1/projects/{projectId}/clarifications/{clarificationId}/answer` | Store an answer and mark it `ANSWERED` |
+| POST | `/api/v1/projects/{projectId}/clarifications/{clarificationId}/resolve` | Resolve an answered clarification |
+| POST | `/api/v1/projects/{projectId}/clarifications/{clarificationId}/decisions` | Record a decision for an answered clarification |
+
+Answer body:
+
+```json
+{
+  "answer": "Use the client's existing provider."
+}
+```
+
+Decision body:
+
+```json
+{
+  "decisionText": "Use the existing provider."
+}
+```
+
+New decisions begin with approval status `PENDING`; answering a question does not create an artificial decision.
+
+## Versioning and errors
+
+Every effective requirement edit, approval change, clarification answer/resolution, or decision creates a new immutable brief version. No-op edits do not create a version. Invalid request bodies return `400`; missing projects/resources return `404`; invalid workflow transitions return `409`.

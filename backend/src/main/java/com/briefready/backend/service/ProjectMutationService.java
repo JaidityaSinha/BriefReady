@@ -1,0 +1,308 @@
+package com.briefready.backend.service;
+
+import com.briefready.backend.dto.request.*;
+import com.briefready.backend.dto.response.*;
+import com.briefready.backend.entity.*;
+import com.briefready.backend.enums.*;
+import com.briefready.backend.exception.ResourceConflictException;
+import com.briefready.backend.exception.ResourceNotFoundException;
+import com.briefready.backend.repository.*;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import java.util.*;
+
+@Service
+public class ProjectMutationService {
+
+    private final ProjectRepository projectRepository;
+    private final RequirementRepository requirementRepository;
+    private final EvidenceRepository evidenceRepository;
+    private final ClarificationRepository clarificationRepository;
+    private final DecisionRepository decisionRepository;
+    private final RequirementRelationRepository relationRepository;
+    private final BriefVersioningService briefVersioningService;
+
+    public ProjectMutationService(
+            ProjectRepository projectRepository,
+            RequirementRepository requirementRepository,
+            EvidenceRepository evidenceRepository,
+            ClarificationRepository clarificationRepository,
+            DecisionRepository decisionRepository,
+            RequirementRelationRepository relationRepository,
+            BriefVersioningService briefVersioningService) {
+        this.projectRepository = projectRepository;
+        this.requirementRepository = requirementRepository;
+        this.evidenceRepository = evidenceRepository;
+        this.clarificationRepository = clarificationRepository;
+        this.decisionRepository = decisionRepository;
+        this.relationRepository = relationRepository;
+        this.briefVersioningService = briefVersioningService;
+    }
+
+    @Transactional
+    public RequirementResponseDTO createRequirement(
+            UUID projectId, CreateRequirementRequest request) {
+
+        Project project = requireProject(projectId);
+        Requirement requirement = requirementRepository.save(Requirement.builder()
+                .project(project)
+                .title(request.getTitle().trim())
+                .description(request.getDescription())
+                .status(RequirementStatus.INFERRED)
+                .approvalStatus(ApprovalStatus.PENDING)
+                .build());
+        briefVersioningService.createNextVersion(
+                project, "Requirement added: " + requirement.getTitle());
+        return toRequirementResponse(requirement, projectId);
+    }
+
+    @Transactional
+    public RequirementResponseDTO updateRequirement(
+            UUID projectId,
+            UUID requirementId,
+            UpdateRequirementRequest request) {
+
+        Requirement requirement = requireRequirement(projectId, requirementId);
+        boolean changed = !Objects.equals(
+                requirement.getTitle(), request.getTitle().trim())
+                || !Objects.equals(
+                requirement.getDescription(), request.getDescription());
+        if (changed) {
+            requirement.setTitle(request.getTitle().trim());
+            requirement.setDescription(request.getDescription());
+            if (requirement.getStatus() == RequirementStatus.CONFIRMED) {
+                requirement.setStatus(RequirementStatus.INFERRED);
+            }
+            requirement.setApprovalStatus(ApprovalStatus.PENDING);
+            requirementRepository.save(requirement);
+            briefVersioningService.createNextVersion(
+                    requirement.getProject(),
+                    "Requirement updated: " + requirement.getTitle());
+        }
+        return toRequirementResponse(requirement, projectId);
+    }
+
+    @Transactional
+    public RequirementResponseDTO approveRequirement(
+            UUID projectId, UUID requirementId) {
+        return updateRequirementApproval(
+                projectId, requirementId, ApprovalStatus.APPROVED);
+    }
+
+    @Transactional
+    public RequirementResponseDTO rejectRequirement(
+            UUID projectId, UUID requirementId) {
+        return updateRequirementApproval(
+                projectId, requirementId, ApprovalStatus.REJECTED);
+    }
+
+    @Transactional
+    public void deleteRequirement(UUID projectId, UUID requirementId) {
+        Requirement requirement = requireRequirement(projectId, requirementId);
+        UUID requirementUuid = requirement.getId();
+        List<Evidence> linkedEvidence = evidenceRepository
+                .findByProjectId(projectId).stream()
+                .filter(item -> item.getRequirement() != null
+                        && requirementUuid.equals(item.getRequirement().getId()))
+                .toList();
+
+        Set<UUID> removedNodeIds = new HashSet<>();
+        removedNodeIds.add(requirementUuid);
+        linkedEvidence.stream().map(Evidence::getId).forEach(removedNodeIds::add);
+
+        List<RequirementRelation> affectedRelations = relationRepository
+                .findByProjectId(projectId).stream()
+                .filter(relation -> removedNodeIds.contains(
+                        relation.getSourceNodeId())
+                        || removedNodeIds.contains(relation.getTargetNodeId()))
+                .toList();
+        relationRepository.deleteAll(affectedRelations);
+        relationRepository.flush();
+
+        evidenceRepository.deleteAll(linkedEvidence);
+        evidenceRepository.flush();
+
+        List<Clarification> linkedClarifications = clarificationRepository
+                .findByProjectId(projectId).stream()
+                .filter(item -> item.getRequirement() != null
+                        && requirementUuid.equals(item.getRequirement().getId()))
+                .toList();
+        linkedClarifications.forEach(item -> item.setRequirement(null));
+        clarificationRepository.saveAll(linkedClarifications);
+
+        requirementRepository.delete(requirement);
+        requirementRepository.flush();
+        briefVersioningService.createNextVersion(
+                requirement.getProject(),
+                "Requirement removed: " + requirement.getTitle());
+    }
+
+    @Transactional
+    public ClarificationResponseDTO answerClarification(
+            UUID projectId,
+            UUID clarificationId,
+            ClarificationAnswerRequest request) {
+
+        Clarification clarification =
+                requireClarification(projectId, clarificationId);
+        if (clarification.getStatus() == ClarificationStatus.RESOLVED
+                || clarification.getStatus() == ClarificationStatus.DISMISSED) {
+            throw new ResourceConflictException(
+                    "Resolved or dismissed clarifications cannot be changed");
+        }
+
+        String answer = request.getAnswer().trim();
+        boolean changed = !Objects.equals(clarification.getAnswer(), answer)
+                || clarification.getStatus() != ClarificationStatus.ANSWERED;
+        if (changed) {
+            clarification.setAnswer(answer);
+            clarification.setStatus(ClarificationStatus.ANSWERED);
+            clarificationRepository.save(clarification);
+            briefVersioningService.createNextVersion(
+                    clarification.getProject(),
+                    "Clarification answered: " + clarification.getQuestion());
+        }
+        return toClarificationResponse(clarification, projectId);
+    }
+
+    @Transactional
+    public ClarificationResponseDTO resolveClarification(
+            UUID projectId, UUID clarificationId) {
+
+        Clarification clarification =
+                requireClarification(projectId, clarificationId);
+        if (clarification.getAnswer() == null
+                || clarification.getAnswer().isBlank()) {
+            throw new ResourceConflictException(
+                    "A clarification must be answered before it can be resolved");
+        }
+        if (clarification.getStatus() == ClarificationStatus.DISMISSED) {
+            throw new ResourceConflictException(
+                    "Dismissed clarifications cannot be resolved");
+        }
+        if (clarification.getStatus() != ClarificationStatus.RESOLVED) {
+            clarification.setStatus(ClarificationStatus.RESOLVED);
+            clarificationRepository.save(clarification);
+            briefVersioningService.createNextVersion(
+                    clarification.getProject(),
+                    "Clarification resolved: " + clarification.getQuestion());
+        }
+        return toClarificationResponse(clarification, projectId);
+    }
+
+    @Transactional
+    public DecisionResponseDTO createDecision(
+            UUID projectId,
+            UUID clarificationId,
+            CreateDecisionRequest request) {
+
+        Clarification clarification =
+                requireClarification(projectId, clarificationId);
+        if (clarification.getAnswer() == null
+                || clarification.getAnswer().isBlank()) {
+            throw new ResourceConflictException(
+                    "A decision cannot be recorded for an unanswered clarification");
+        }
+
+        Decision decision = decisionRepository.save(Decision.builder()
+                .project(clarification.getProject())
+                .clarification(clarification)
+                .decisionText(request.getDecisionText().trim())
+                .approvalStatus(ApprovalStatus.PENDING)
+                .build());
+        briefVersioningService.createNextVersion(
+                clarification.getProject(),
+                "Decision recorded for clarification: "
+                        + clarification.getQuestion());
+        return DecisionResponseDTO.builder()
+                .id(decision.getId())
+                .projectId(projectId)
+                .clarificationId(clarificationId)
+                .decisionText(decision.getDecisionText())
+                .approvalStatus(decision.getApprovalStatus())
+                .createdAt(decision.getCreatedAt())
+                .build();
+    }
+
+    private RequirementResponseDTO updateRequirementApproval(
+            UUID projectId,
+            UUID requirementId,
+            ApprovalStatus approvalStatus) {
+
+        Requirement requirement = requireRequirement(projectId, requirementId);
+        if (requirement.getApprovalStatus() != approvalStatus) {
+            requirement.setApprovalStatus(approvalStatus);
+            requirementRepository.save(requirement);
+            briefVersioningService.createNextVersion(
+                    requirement.getProject(),
+                    "Requirement " + approvalStatus.name().toLowerCase()
+                            + ": " + requirement.getTitle());
+        }
+        return toRequirementResponse(requirement, projectId);
+    }
+
+    private Project requireProject(UUID projectId) {
+        return projectRepository.findById(projectId)
+                .orElseThrow(() -> projectNotFound(projectId));
+    }
+
+    private Requirement requireRequirement(UUID projectId, UUID requirementId) {
+        Requirement requirement = requirementRepository.findById(requirementId)
+                .orElseThrow(() -> new ResourceNotFoundException(
+                        "Requirement " + requirementId + " was not found"));
+        if (!projectId.equals(requirement.getProject().getId())) {
+            throw new ResourceNotFoundException(
+                    "Requirement " + requirementId + " was not found");
+        }
+        return requirement;
+    }
+
+    private Clarification requireClarification(
+            UUID projectId, UUID clarificationId) {
+        Clarification clarification =
+                clarificationRepository.findById(clarificationId)
+                        .orElseThrow(() -> new ResourceNotFoundException(
+                                "Clarification " + clarificationId
+                                        + " was not found"));
+        if (!projectId.equals(clarification.getProject().getId())) {
+            throw new ResourceNotFoundException(
+                    "Clarification " + clarificationId + " was not found");
+        }
+        return clarification;
+    }
+
+    private ResourceNotFoundException projectNotFound(UUID projectId) {
+        return new ResourceNotFoundException(
+                "Project " + projectId + " was not found");
+    }
+
+    private RequirementResponseDTO toRequirementResponse(
+            Requirement requirement, UUID projectId) {
+        return RequirementResponseDTO.builder()
+                .id(requirement.getId())
+                .projectId(projectId)
+                .title(requirement.getTitle())
+                .description(requirement.getDescription())
+                .status(requirement.getStatus())
+                .approvalStatus(requirement.getApprovalStatus())
+                .sourceText(requirement.getSourceText())
+                .createdAt(requirement.getCreatedAt())
+                .build();
+    }
+
+    private ClarificationResponseDTO toClarificationResponse(
+            Clarification clarification, UUID projectId) {
+        return ClarificationResponseDTO.builder()
+                .id(clarification.getId())
+                .projectId(projectId)
+                .requirementId(clarification.getRequirement() == null
+                        ? null : clarification.getRequirement().getId())
+                .question(clarification.getQuestion())
+                .answer(clarification.getAnswer())
+                .status(clarification.getStatus())
+                .context(clarification.getContext())
+                .createdAt(clarification.getCreatedAt())
+                .build();
+    }
+}

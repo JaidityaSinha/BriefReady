@@ -1,3 +1,4 @@
+import { lazy, Suspense } from "react";
 import {
   BrowserRouter,
   Routes,
@@ -7,6 +8,8 @@ import {
 
 import AppLayout from "./components/layout/AppLayout";
 import OverviewPage from "./pages/OverviewPage";
+
+const ProvenanceGraphPage = lazy(() => import("./pages/ProvenanceGraphPage"));
 
 function PlaceholderPage({ title }: { title: string }) {
   return (
@@ -29,7 +32,11 @@ function App() {
             />
             <Route
                 path="/graph"
-                element={<PlaceholderPage title="Provenance Graph" />}
+                element={
+                    <Suspense fallback={<p role="status">Loading graph…</p>}>
+                        <ProvenanceGraphPage />
+                    </Suspense>
+                }
             />
             <Route
                 path="/scope-drift"

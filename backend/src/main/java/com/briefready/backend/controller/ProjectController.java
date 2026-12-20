@@ -18,6 +18,11 @@ public class ProjectController {
         this.projectReadService = projectReadService;
     }
 
+    @GetMapping
+    public ResponseEntity<List<ProjectResponseDTO>> getProjects() {
+        return ResponseEntity.ok(projectReadService.getProjects());
+    }
+
     @GetMapping("/{projectId}")
     public ResponseEntity<ProjectResponseDTO> getProject(
             @PathVariable UUID projectId) {

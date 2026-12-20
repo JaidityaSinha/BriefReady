@@ -211,6 +211,15 @@ public class ProjectMutationService {
                 .decisionText(request.getDecisionText().trim())
                 .approvalStatus(ApprovalStatus.PENDING)
                 .build());
+        relationRepository.save(RequirementRelation.builder()
+                .project(clarification.getProject())
+                .sourceNodeId(decision.getId())
+                .sourceNodeType("DECISION")
+                .targetNodeId(clarification.getId())
+                .targetNodeType("CLARIFICATION")
+                .relationType(RelationType.DERIVED_FROM)
+                .reason("Decision recorded in response to this clarification.")
+                .build());
         briefVersioningService.createNextVersion(
                 clarification.getProject(),
                 "Decision recorded for clarification: "

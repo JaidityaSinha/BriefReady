@@ -63,14 +63,24 @@ class AnalysisPersistenceServiceTest {
 
         ArgumentCaptor<RequirementRelation> relationCaptor =
                 ArgumentCaptor.forClass(RequirementRelation.class);
-        verify(relations).save(relationCaptor.capture());
-        RequirementRelation savedRelation = relationCaptor.getValue();
+        verify(relations, times(2)).save(relationCaptor.capture());
+        List<RequirementRelation> savedRelations = relationCaptor.getAllValues();
+        RequirementRelation savedRelation = savedRelations.stream()
+                .filter(relation -> relation.getSourceNodeType()
+                        .equals("REQUIREMENT"))
+                .findFirst().orElseThrow();
+        RequirementRelation sourceRelation = savedRelations.stream()
+                .filter(relation -> relation.getTargetNodeType().equals("SOURCE"))
+                .findFirst().orElseThrow();
         assertEquals("REQUIREMENT", savedRelation.getSourceNodeType());
         assertEquals("EVIDENCE", savedRelation.getTargetNodeType());
         assertEquals("The request explicitly asks for login.",
                 savedRelation.getReason());
         assertNotNull(savedRelation.getSourceNodeId());
         assertNotNull(savedRelation.getTargetNodeId());
+        assertEquals("EVIDENCE", sourceRelation.getSourceNodeType());
+        assertEquals("SOURCE", sourceRelation.getTargetNodeType());
+        assertEquals(savedProject.getId(), sourceRelation.getTargetNodeId());
 
         ArgumentCaptor<BriefVersion> versionCaptor =
                 ArgumentCaptor.forClass(BriefVersion.class);
@@ -94,6 +104,7 @@ class AnalysisPersistenceServiceTest {
                         .get("basedOn").get(0).asString());
         assertEquals(savedRelation.getReason(), snapshot.get("relationships")
                 .get(0).get("reason").asString());
+        assertEquals(2, snapshot.get("relationships").size());
     }
 
     @Test

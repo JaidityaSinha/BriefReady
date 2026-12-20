@@ -9,6 +9,7 @@ import org.springframework.transaction.annotation.Transactional;
 import tools.jackson.core.JacksonException;
 import tools.jackson.databind.ObjectMapper;
 
+import java.nio.charset.StandardCharsets;
 import java.util.*;
 
 @Service
@@ -40,6 +41,19 @@ public class ProjectReadService {
         this.relationRepository = relationRepository;
         this.briefVersionRepository = briefVersionRepository;
         this.objectMapper = objectMapper;
+    }
+
+    @Transactional(readOnly = true)
+    public List<ProjectResponseDTO> getProjects() {
+        return projectRepository.findAllByOrderByUpdatedAtDesc().stream()
+                .map(project -> ProjectResponseDTO.builder()
+                        .id(project.getId())
+                        .name(project.getName())
+                        .originalRequest(project.getOriginalRequest())
+                        .createdAt(project.getCreatedAt())
+                        .updatedAt(project.getUpdatedAt())
+                        .build())
+                .toList();
     }
 
     @Transactional(readOnly = true)
@@ -126,7 +140,8 @@ public class ProjectReadService {
                                 "sourceText", requirement.getSourceText(),
                                 "createdAt", requirement.getCreatedAt())));
 
-        evidenceRepository.findByProjectId(projectId).forEach(evidence ->
+        List<Evidence> projectEvidence = evidenceRepository.findByProjectId(projectId);
+        projectEvidence.forEach(evidence ->
                 addNode(nodes, nodeTypes, evidence.getId(), "EVIDENCE",
                         "Evidence", data(
                                 "sourceText", evidence.getSourceText(),
@@ -156,10 +171,30 @@ public class ProjectReadService {
                                         ? null : decision.getClarification().getId(),
                                 "createdAt", decision.getCreatedAt())));
 
-        List<GraphEdgeResponseDTO> edges = relationRepository
-                .findByProjectId(projectId).stream()
+        List<RequirementRelation> persistedRelations =
+                relationRepository.findByProjectId(projectId);
+        List<GraphEdgeResponseDTO> edges = new ArrayList<>(persistedRelations.stream()
                 .map(relation -> toGraphEdge(relation, nodeTypes))
-                .toList();
+                .toList());
+        Set<UUID> evidenceLinkedToSource = new HashSet<>();
+        persistedRelations.stream()
+                .filter(relation -> relation.getSourceNodeType().equals("EVIDENCE")
+                        && relation.getTargetNodeType().equals("SOURCE")
+                        && relation.getTargetNodeId().equals(projectId))
+                .map(RequirementRelation::getSourceNodeId)
+                .forEach(evidenceLinkedToSource::add);
+        projectEvidence.stream()
+                .filter(item -> !evidenceLinkedToSource.contains(item.getId()))
+                .map(item -> GraphEdgeResponseDTO.builder()
+                        .id(UUID.nameUUIDFromBytes(
+                                ("evidence-source:" + item.getId())
+                                        .getBytes(StandardCharsets.UTF_8)))
+                        .source(item.getId().toString())
+                        .target(projectId.toString())
+                        .relationType("EXTRACTED_FROM")
+                        .reason("Evidence is attached to this project's original request.")
+                        .build())
+                .forEach(edges::add);
 
         return ProjectGraphResponseDTO.builder()
                 .projectId(projectId)

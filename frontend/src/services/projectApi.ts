@@ -1,0 +1,65 @@
+import axios from "axios";
+import type {
+    BriefVersionResponse,
+    BriefVersionSummary,
+    EvidenceResponse,
+    ProjectGraphResponse,
+    ProjectSummary,
+} from "../types/api";
+
+const api = axios.create({
+    baseURL: import.meta.env.VITE_API_BASE_URL ?? "http://localhost:8080/api/v1",
+    timeout: 15000,
+});
+
+export async function getProjects(): Promise<ProjectSummary[]> {
+    const response = await api.get<ProjectSummary[]>("/projects");
+    return response.data;
+}
+
+export async function getProjectGraph(
+    projectId: string,
+): Promise<ProjectGraphResponse> {
+    const response = await api.get<ProjectGraphResponse>(
+        `/projects/${projectId}/graph`,
+    );
+    return response.data;
+}
+
+export async function getProjectEvidence(
+    projectId: string,
+): Promise<EvidenceResponse[]> {
+    const response = await api.get<EvidenceResponse[]>(
+        `/projects/${projectId}/evidence`,
+    );
+    return response.data;
+}
+
+export async function getProjectVersions(
+    projectId: string,
+): Promise<BriefVersionSummary[]> {
+    const response = await api.get<BriefVersionSummary[]>(
+        `/projects/${projectId}/versions`,
+    );
+    return response.data;
+}
+
+export async function getProjectVersion(
+    projectId: string,
+    versionNumber: number,
+): Promise<BriefVersionResponse> {
+    const response = await api.get<BriefVersionResponse>(
+        `/projects/${projectId}/versions/${versionNumber}`,
+    );
+    return response.data;
+}
+
+export function getApiErrorMessage(error: unknown): string {
+    if (axios.isAxiosError<{ message?: string }>(error)) {
+        return error.response?.data?.message
+            ?? "The project data could not be loaded. Check the backend connection and try again.";
+    }
+    return error instanceof Error
+        ? error.message
+        : "An unexpected error occurred.";
+}

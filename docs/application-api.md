@@ -32,8 +32,9 @@ Returns the persisted project identifier with the original analysis:
 | GET | `/api/v1/projects/{projectId}/graph` | Persisted graph nodes and validated edges |
 | GET | `/api/v1/projects/{projectId}/versions` | Version summaries, newest first |
 | GET | `/api/v1/projects/{projectId}/versions/{versionNumber}` | Historical snapshot JSON |
+| GET | `/api/v1/projects` | Projects ordered by most recently updated |
 
-Graph node types are `SOURCE`, `REQUIREMENT`, `EVIDENCE`, `CLARIFICATION`, and `DECISION`. Each edge includes its persisted relation type and optional reason.
+Graph node types are `SOURCE`, `REQUIREMENT`, `EVIDENCE`, `CLARIFICATION`, and `DECISION`. Each edge includes its relation type and optional reason. Evidence-to-source links are persisted from each evidence record's project and exact source offsets; older evidence records without an explicit edge are linked from their persisted project association. Decisions are linked to the clarification they address; AI-suggested edges are validated and stored separately.
 
 ## Requirement edits and approvals
 
@@ -85,3 +86,5 @@ New decisions begin with approval status `PENDING`; answering a question does no
 ## Versioning and errors
 
 Every effective requirement edit, approval change, clarification answer/resolution, or decision creates a new immutable brief version. No-op edits do not create a version. Invalid request bodies return `400`; missing projects/resources return `404`; invalid workflow transitions return `409`.
+
+The backend permits browser requests from `http://localhost:5173` by default. Set `FRONTEND_ORIGIN` to the deployed frontend origin. The frontend API base URL is configurable with `VITE_API_BASE_URL` and defaults to `http://localhost:8080/api/v1`.

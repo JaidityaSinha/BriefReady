@@ -131,6 +131,8 @@ class ProjectMutationServiceTest {
         ClarificationRepository clarifications =
                 mock(ClarificationRepository.class);
         DecisionRepository decisions = mock(DecisionRepository.class);
+        RequirementRelationRepository relations =
+                mock(RequirementRelationRepository.class);
         BriefVersioningService versioning = mock(BriefVersioningService.class);
         when(clarifications.findById(clarificationId))
                 .thenReturn(Optional.of(clarification));
@@ -138,8 +140,7 @@ class ProjectMutationServiceTest {
         ProjectMutationService service = service(
                 mock(ProjectRepository.class),
                 mock(RequirementRepository.class), mock(EvidenceRepository.class),
-                clarifications, decisions,
-                mock(RequirementRelationRepository.class), versioning);
+                clarifications, decisions, relations, versioning);
 
         var answered = service.answerClarification(
                 projectId, clarificationId,
@@ -163,6 +164,15 @@ class ProjectMutationServiceTest {
                         .build());
 
         assertEquals(ApprovalStatus.PENDING, decision.getApprovalStatus());
+        var relationCaptor = org.mockito.ArgumentCaptor
+                .forClass(RequirementRelation.class);
+        verify(relations).save(relationCaptor.capture());
+        assertEquals(decision.getId(), relationCaptor.getValue().getSourceNodeId());
+        assertEquals(clarificationId,
+                relationCaptor.getValue().getTargetNodeId());
+        assertEquals("DECISION", relationCaptor.getValue().getSourceNodeType());
+        assertEquals("CLARIFICATION",
+                relationCaptor.getValue().getTargetNodeType());
         verify(versioning, times(2)).createNextVersion(
                 eq(project), anyString());
     }

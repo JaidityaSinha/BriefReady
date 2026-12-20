@@ -93,7 +93,7 @@ class ProjectReadServiceTest {
 
         var graph = service.getGraph(projectId);
         assertEquals(3, graph.getNodes().size());
-        assertEquals(1, graph.getEdges().size());
+        assertEquals(2, graph.getEdges().size());
         assertEquals("REQUIREMENT",
                 graph.getNodes().stream()
                         .filter(node -> node.getId().equals(requirementId.toString()))
@@ -102,6 +102,9 @@ class ProjectReadServiceTest {
                 .filter(node -> node.getId().equals(evidenceId.toString()))
                 .findFirst().orElseThrow().getData().get("sourceText"));
         assertEquals("Exact source passage", graph.getEdges().get(0).getReason());
+        assertTrue(graph.getEdges().stream().anyMatch(edge ->
+                edge.getSource().equals(evidenceId.toString())
+                        && edge.getTarget().equals(projectId.toString())));
     }
 
     @Test

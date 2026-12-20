@@ -138,6 +138,8 @@ public class AnalysisPersistenceService {
         List<RequirementRelation> savedRelationships = saveRelationships(
                 project, analysisResponse, savedRequirements, savedEvidence,
                 savedClarifications);
+        savedRelationships.addAll(saveEvidenceSourceRelationships(
+                project, savedEvidence));
 
         saveInitialBriefVersion(project, analysisResponse, savedRequirements,
                 savedEvidence, savedClarifications, savedRelationships);
@@ -278,6 +280,23 @@ public class AnalysisPersistenceService {
             savedRelationships.add(requirementRelationRepository.save(relation));
         }
         return savedRelationships;
+    }
+
+    private List<RequirementRelation> saveEvidenceSourceRelationships(
+            Project project, Map<String, Evidence> savedEvidence) {
+
+        return savedEvidence.values().stream()
+                .map(evidence -> requirementRelationRepository.save(
+                        RequirementRelation.builder()
+                                .project(project)
+                                .sourceNodeId(evidence.getId())
+                                .sourceNodeType("EVIDENCE")
+                                .targetNodeId(project.getId())
+                                .targetNodeType("SOURCE")
+                                .relationType(RelationType.EXTRACTED_FROM)
+                                .reason("Evidence offsets refer to the original client request.")
+                                .build()))
+                .toList();
     }
 
     private void saveInitialBriefVersion(

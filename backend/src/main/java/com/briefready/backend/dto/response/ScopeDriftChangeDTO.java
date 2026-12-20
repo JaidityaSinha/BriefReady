@@ -24,4 +24,6 @@ public class ScopeDriftChangeDTO {
     private String impact;
 
     private String reason;
+
+    private List<EvidenceDTO> evidence;
 }

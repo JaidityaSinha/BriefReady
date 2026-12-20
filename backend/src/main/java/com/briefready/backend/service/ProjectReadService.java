@@ -2,6 +2,7 @@ package com.briefready.backend.service;
 
 import com.briefready.backend.dto.response.*;
 import com.briefready.backend.entity.*;
+import com.briefready.backend.enums.EvidenceLifecycleStatus;
 import com.briefready.backend.exception.ResourceNotFoundException;
 import com.briefready.backend.repository.*;
 import org.springframework.stereotype.Service;
@@ -22,6 +23,7 @@ public class ProjectReadService {
     private final DecisionRepository decisionRepository;
     private final RequirementRelationRepository relationRepository;
     private final BriefVersionRepository briefVersionRepository;
+    private final ScopeChangeRepository scopeChangeRepository;
     private final ObjectMapper objectMapper;
 
     public ProjectReadService(
@@ -32,6 +34,7 @@ public class ProjectReadService {
             DecisionRepository decisionRepository,
             RequirementRelationRepository relationRepository,
             BriefVersionRepository briefVersionRepository,
+            ScopeChangeRepository scopeChangeRepository,
             ObjectMapper objectMapper) {
         this.projectRepository = projectRepository;
         this.requirementRepository = requirementRepository;
@@ -40,6 +43,7 @@ public class ProjectReadService {
         this.decisionRepository = decisionRepository;
         this.relationRepository = relationRepository;
         this.briefVersionRepository = briefVersionRepository;
+        this.scopeChangeRepository = scopeChangeRepository;
         this.objectMapper = objectMapper;
     }
 
@@ -80,6 +84,9 @@ public class ProjectReadService {
                         .status(requirement.getStatus())
                         .approvalStatus(requirement.getApprovalStatus())
                         .sourceText(requirement.getSourceText())
+                        .approvedTitle(requirement.getApprovedTitle())
+                        .approvedDescription(requirement.getApprovedDescription())
+                        .active(requirement.isActive())
                         .createdAt(requirement.getCreatedAt())
                         .build())
                 .toList();
@@ -94,6 +101,9 @@ public class ProjectReadService {
                         .projectId(projectId)
                         .requirementId(evidence.getRequirement() == null
                                 ? null : evidence.getRequirement().getId())
+                        .scopeChangeId(evidence.getScopeChange() == null
+                                ? null : evidence.getScopeChange().getId())
+                        .lifecycleStatus(evidence.getLifecycleStatus())
                         .sourceText(evidence.getSourceText())
                         .startOffset(evidence.getStartOffset())
                         .endOffset(evidence.getEndOffset())
@@ -147,8 +157,26 @@ public class ProjectReadService {
                                 "sourceText", evidence.getSourceText(),
                                 "startOffset", evidence.getStartOffset(),
                                 "endOffset", evidence.getEndOffset(),
-                                "requirementId", evidence.getRequirement() == null
+                                "lifecycleStatus", evidence.getLifecycleStatus(),
+                                "scopeChangeId", evidence.getScopeChange() == null
+                                        ? null : evidence.getScopeChange().getId(),
+                                "requirementId",
+                                evidence.getLifecycleStatus()
+                                        != EvidenceLifecycleStatus.ACTIVE
+                                        || evidence.getRequirement() == null
                                         ? null : evidence.getRequirement().getId())));
+
+        scopeChangeRepository.findByProjectIdOrderByCreatedAtDesc(projectId)
+                .forEach(change -> addNode(nodes, nodeTypes, change.getId(),
+                        "SCOPE_CHANGE", change.getTitle(), data(
+                                "changeType", change.getChangeType(),
+                                "description", change.getDescription(),
+                                "reviewStatus", change.getReviewStatus(),
+                                "removalReviewStatus", change.getRemovalReviewStatus(),
+                                "requirementReviewStatus",
+                                change.getRequirementReviewStatus(),
+                                "newClientRequest", change.getNewClientRequest(),
+                                "createdAt", change.getCreatedAt())));
 
         clarificationRepository.findByProjectId(projectId).forEach(clarification ->
                 addNode(nodes, nodeTypes, clarification.getId(), "CLARIFICATION",
@@ -211,6 +239,8 @@ public class ProjectReadService {
                 .map(version -> BriefVersionSummaryDTO.builder()
                         .id(version.getId())
                         .versionNumber(version.getVersionNumber())
+                        .versionLabel(BriefVersioningService.versionLabel(
+                                version.getVersionNumber()))
                         .changeSummary(version.getChangeSummary())
                         .createdAt(version.getCreatedAt())
                         .build())
@@ -233,6 +263,8 @@ public class ProjectReadService {
                     .id(version.getId())
                     .projectId(projectId)
                     .versionNumber(version.getVersionNumber())
+                    .versionLabel(BriefVersioningService.versionLabel(
+                            version.getVersionNumber()))
                     .snapshot(objectMapper.readTree(version.getSnapshot()))
                     .changeSummary(version.getChangeSummary())
                     .createdAt(version.getCreatedAt())

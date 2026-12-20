@@ -48,8 +48,10 @@ public class ScopeDriftService {
                         "Project " + projectId + " was not found"));
         List<Requirement> approvedRequirements = requirementRepository
                 .findByProjectId(projectId).stream()
-                .filter(requirement -> requirement.getApprovalStatus()
-                        == ApprovalStatus.APPROVED)
+                .filter(requirement -> requirement.isActive()
+                        && (requirement.getApprovalStatus()
+                        == ApprovalStatus.APPROVED
+                        || requirement.getApprovedTitle() != null))
                 .toList();
         if (approvedRequirements.isEmpty()) {
             throw new ResourceConflictException(
@@ -90,10 +92,17 @@ public class ScopeDriftService {
                 .map(requirement -> {
                     Map<String, Object> item = new LinkedHashMap<>();
                     item.put("id", requirement.getId().toString());
-                    item.put("title", requirement.getTitle());
-                    item.put("description", requirement.getDescription());
+                    item.put("title", requirement.getApprovedTitle() == null
+                            ? requirement.getTitle()
+                            : requirement.getApprovedTitle());
+                    item.put("description",
+                            requirement.getApprovedTitle() == null
+                                    ? requirement.getDescription()
+                                    : requirement.getApprovedDescription());
                     item.put("status", requirement.getStatus());
-                    item.put("approvalStatus", requirement.getApprovalStatus());
+                    item.put("approvalStatus", requirement.getApprovedTitle() == null
+                            ? requirement.getApprovalStatus()
+                            : ApprovalStatus.APPROVED);
                     return item;
                 })
                 .toList());

@@ -42,6 +42,16 @@ public class Requirement {
     @Column(columnDefinition = "TEXT")
     private String sourceText;
 
+    @Column(length = 200)
+    private String approvedTitle;
+
+    @Column(columnDefinition = "TEXT")
+    private String approvedDescription;
+
+    @Builder.Default
+    @Column(nullable = false)
+    private boolean active = true;
+
     @Column(nullable = false)
     private LocalDateTime createdAt;
 

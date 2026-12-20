@@ -94,7 +94,7 @@ function ScopeDriftPage() {
         setError(null);
         setNotice(null);
         try {
-            const result = await analyzeScopeDrift(projectId, requestText.trim());
+            const result = await analyzeScopeDrift(projectId, requestText);
             setChanges((current) => {
                 const existing = new Set(current.map((change) => change.id));
                 return [
@@ -116,25 +116,36 @@ function ScopeDriftPage() {
     }
 
     async function reviewChange(
-        changeId: string,
+        change: ScopeChangeResponse,
         decision: "accept" | "reject",
     ) {
-        setReviewingId(changeId);
+        const confirmed = decision === "accept"
+            && change.changeType === "CONFLICTING"
+            ? window.confirm(
+                `Warning: this proposal conflicts with an existing approved requirement.\n\nOriginal requirement:\n${change.originalText ?? "Not available"}\n\nProposed change:\n${change.proposedText ?? change.description}\n\nAdd this change to the Project Brief for review?`,
+            )
+            : decision === "accept";
+        if (decision === "accept" && !confirmed) return;
+
+        setReviewingId(change.id);
         setError(null);
         setNotice(null);
         try {
             const updated = await reviewScopeChange(
                 projectId,
-                changeId,
+                change.id,
                 decision,
+                confirmed,
             );
             setChanges((current) =>
                 current.map((change) => change.id === updated.id ? updated : change),
             );
             setNotice(
                 decision === "accept"
-                    ? "Change accepted. Update the brief separately to apply it."
-                    : "Change rejected.",
+                    ? change.changeType === "REMOVED"
+                        ? "Removal proposal added to the Project Brief for approval."
+                        : "Change added to the Project Brief as a pending requirement review."
+                    : "Proposal rejected and recorded in the Project Brief's rejected scope changes.",
             );
         } catch (reviewError: unknown) {
             setError(getApiErrorMessage(reviewError));
@@ -275,22 +286,52 @@ function ScopeDriftPage() {
                                                 {change.reviewStatus.toLowerCase()}
                                             </span>
                                         </div>
+                                        {change.changeType === "REMOVED"
+                                            && change.reviewStatus === "ACCEPTED"
+                                            && change.removalReviewStatus && (
+                                            <p className="scope-change__decision">
+                                                Removal review: {change.removalReviewStatus.toLowerCase()}
+                                            </p>
+                                        )}
+                                        {change.requirementReviewStatus && (
+                                            <p className="scope-change__decision">
+                                                Requirement review: {change.requirementReviewStatus.toLowerCase()}
+                                            </p>
+                                        )}
                                         <h3>{change.title}</h3>
                                         <p className="scope-change__description">
                                             {change.description}
                                         </p>
                                         {change.originalText && (
                                             <div className="scope-wording">
-                                                <span>Approved wording</span>
+                                                <span>Original approved requirement</span>
                                                 <p>{change.originalText}</p>
                                             </div>
                                         )}
                                         {change.proposedText && (
                                             <div className="scope-wording scope-wording--proposed">
-                                                <span>AI change summary · not applied</span>
+                                                <span>
+                                                    {change.reviewStatus === "ACCEPTED"
+                                                        ? "Proposed change · added to brief"
+                                                        : "Proposed change"}
+                                                </span>
                                                 <p>{change.proposedText}</p>
                                             </div>
                                         )}
+                                        {change.changeType === "CONFLICTING"
+                                            && change.reviewStatus === "PENDING" && (
+                                            <div className="scope-conflict-warning" role="note">
+                                                This proposal conflicts with an existing approved
+                                                requirement. Adding it requires explicit confirmation
+                                                and sends the updated requirement for review.
+                                            </div>
+                                        )}
+                                        {change.evidence.map((item) => (
+                                            <div className="scope-wording" key={item.id}>
+                                                <span>Evidence from this client request · offsets {item.startOffset ?? "—"}–{item.endOffset ?? "—"}</span>
+                                                <p>{item.sourceText}</p>
+                                            </div>
+                                        ))}
                                         <div className="scope-wording scope-wording--proposed">
                                             <span>Client's new request · exact text</span>
                                             <p>{change.newClientRequest}</p>
@@ -314,7 +355,7 @@ function ScopeDriftPage() {
                                                         type="button"
                                                         className="scope-secondary-button"
                                                         disabled={reviewingId !== null}
-                                                        onClick={() => reviewChange(change.id, "reject")}
+                                                        onClick={() => reviewChange(change, "reject")}
                                                     >
                                                         {reviewingId === change.id
                                                             ? <LoaderCircle size={15} className="scope-spinner" />
@@ -325,12 +366,12 @@ function ScopeDriftPage() {
                                                         type="button"
                                                         className="scope-primary-button"
                                                         disabled={reviewingId !== null}
-                                                        onClick={() => reviewChange(change.id, "accept")}
+                                                        onClick={() => reviewChange(change, "accept")}
                                                     >
                                                         {reviewingId === change.id
                                                             ? <LoaderCircle size={15} className="scope-spinner" />
                                                             : <Check size={15} />}
-                                                        Accept
+                                                        Add to Project Brief
                                                     </button>
                                                 </div>
                                             )}

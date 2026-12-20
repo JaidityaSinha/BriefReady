@@ -55,6 +55,8 @@ function compareSnapshots(
             || previous.description !== current.description
             || previous.status !== current.status
             || previous.approvalStatus !== current.approvalStatus
+            || previous.active !== current.active
+            || previous.approvedTitle !== current.approvedTitle
         ) {
             changes.push({
                 label: "Requirement updated",
@@ -68,6 +70,29 @@ function compareSnapshots(
                 label: "Requirement removed",
                 description: previous.title,
             });
+        }
+
+        const beforeScopeChanges = new Map(
+            (before.scopeChanges ?? []).map((item) => [item.id, item]),
+        );
+        for (const current of after.scopeChanges ?? []) {
+            const previous = beforeScopeChanges.get(current.id);
+            if (!previous) {
+                changes.push({
+                    label: current.changeType === "REMOVED"
+                        ? "Removal proposal added" : "Scope proposal added",
+                    description: `${current.title} · ${current.reviewStatus}`,
+                });
+            } else if (
+                previous.reviewStatus !== current.reviewStatus
+                || previous.requirementReviewStatus !== current.requirementReviewStatus
+                || previous.removalReviewStatus !== current.removalReviewStatus
+            ) {
+                changes.push({
+                    label: "Scope proposal decision",
+                    description: `${current.title} · ${previous.reviewStatus} → ${current.reviewStatus}${previous.removalReviewStatus !== current.removalReviewStatus ? ` · removal ${previous.removalReviewStatus ?? "—"} → ${current.removalReviewStatus ?? "—"}` : ""}`,
+                });
+            }
         }
     }
 
@@ -362,7 +387,7 @@ function BriefHistoryPage() {
                                 }}
                             >
                                 <span className="history-version-item__number">
-                                    v{version.versionNumber}
+                                    v{version.versionLabel}
                                 </span>
                                 <span className="history-version-item__details">
                                     <strong>{version.changeSummary ?? "Brief snapshot"}</strong>
@@ -388,7 +413,7 @@ function BriefHistoryPage() {
                             <>
                                 <div className="history-detail-header">
                                     <div>
-                                        <p className="history-eyebrow">VERSION {currentVersion.versionNumber}</p>
+                                        <p className="history-eyebrow">VERSION {currentVersion.versionLabel}</p>
                                         <h2>{currentVersion.snapshot.projectOverview
                                             ?? currentVersion.snapshot.projectName
                                             ?? selectedProject.name}</h2>
@@ -403,7 +428,7 @@ function BriefHistoryPage() {
                                     <h3>
                                         <ArrowDownRight size={15} />
                                         {previousVersion
-                                            ? `Changes since v${previousVersion.versionNumber}`
+                                            ? `Changes since v${previousVersion.versionLabel}`
                                             : "Initial snapshot"}
                                     </h3>
                                     {previousVersion ? (

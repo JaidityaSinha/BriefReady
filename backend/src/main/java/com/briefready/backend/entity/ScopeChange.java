@@ -3,6 +3,8 @@ package com.briefready.backend.entity;
 import com.briefready.backend.enums.ScopeChangeReviewStatus;
 import com.briefready.backend.enums.ScopeChangeType;
 import com.briefready.backend.enums.ScopeImpact;
+import com.briefready.backend.enums.ScopeRemovalReviewStatus;
+import com.briefready.backend.enums.ApprovalStatus;
 import jakarta.persistence.*;
 import lombok.*;
 
@@ -25,6 +27,10 @@ public class ScopeChange {
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "project_id", nullable = false)
     private Project project;
+
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "resulting_requirement_id")
+    private Requirement resultingRequirement;
 
     @Enumerated(EnumType.STRING)
     @Column(nullable = false, length = 30)
@@ -59,10 +65,20 @@ public class ScopeChange {
     @Column(nullable = false, length = 20)
     private ScopeChangeReviewStatus reviewStatus;
 
+    @Enumerated(EnumType.STRING)
+    @Column(length = 20)
+    private ScopeRemovalReviewStatus removalReviewStatus;
+
+    @Enumerated(EnumType.STRING)
+    @Column(length = 20)
+    private ApprovalStatus requirementReviewStatus;
+
     @Column(nullable = false)
     private LocalDateTime createdAt;
 
     private LocalDateTime reviewedAt;
+
+    private LocalDateTime removalReviewedAt;
 
     @PrePersist
     protected void onCreate() {

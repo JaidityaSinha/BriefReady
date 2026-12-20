@@ -4,6 +4,7 @@ import lombok.*;
 
 import java.time.LocalDateTime;
 import java.util.UUID;
+import com.briefready.backend.enums.EvidenceLifecycleStatus;
 
 @Getter
 @Setter
@@ -17,6 +18,10 @@ public class EvidenceResponseDTO {
     private UUID projectId;
 
     private UUID requirementId;
+
+    private UUID scopeChangeId;
+
+    private EvidenceLifecycleStatus lifecycleStatus;
 
     private String sourceText;
 

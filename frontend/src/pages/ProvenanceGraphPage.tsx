@@ -50,6 +50,7 @@ const flowNodeType: Record<GraphNodeType, string> = {
     EVIDENCE: "evidenceNode",
     CLARIFICATION: "clarificationNode",
     DECISION: "decisionNode",
+    SCOPE_CHANGE: "scopeChangeNode",
 };
 
 function stringValue(data: Record<string, unknown>, key: string): string | null {
@@ -61,6 +62,7 @@ function GraphNodeCard({ data }: NodeComponentProps) {
     const typeLabel = data.nodeType.toLowerCase();
     const status = stringValue(data, "status");
     const approval = stringValue(data, "approvalStatus");
+    const lifecycle = stringValue(data, "lifecycleStatus");
     const classificationClass = data.nodeType === "REQUIREMENT" && status
         ? `provenance-node--classification-${status.toLowerCase()}`
         : "";
@@ -74,6 +76,11 @@ function GraphNodeCard({ data }: NodeComponentProps) {
             </div>
             <strong>{data.label}</strong>
             {status && <span className="provenance-node__status">{status}</span>}
+            {lifecycle && (
+                <span className="provenance-node__status">
+                    Evidence: {lifecycle.toLowerCase().replace(/_/g, " ")}
+                </span>
+            )}
             <Handle type="source" position={Position.Right} />
         </div>
     );
@@ -85,6 +92,7 @@ const nodeTypes: NodeTypes = {
     evidenceNode: GraphNodeCard,
     clarificationNode: GraphNodeCard,
     decisionNode: GraphNodeCard,
+    scopeChangeNode: GraphNodeCard,
 };
 
 interface LoadedProjectData {
@@ -118,6 +126,7 @@ function makeFlowNodes(nodes: GraphNodeResponse[]): FlowNode[] {
         EVIDENCE: 2,
         CLARIFICATION: 2,
         DECISION: 3,
+        SCOPE_CHANGE: 1,
     };
     const rowByColumn = new Map<number, number>();
 
@@ -590,7 +599,7 @@ function ProvenanceGraphPage() {
                                                     .map((version) => (
                                                         <li key={version.id}>
                                                             <span className="version-history__number">
-                                                                v{version.versionNumber}
+                                                                v{version.versionLabel}
                                                             </span>
                                                             <div>
                                                                 <strong>

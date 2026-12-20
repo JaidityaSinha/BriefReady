@@ -23,6 +23,8 @@ class ProjectMutationServiceTest {
         Project project = Project.builder().id(projectId).name("Project").build();
         ProjectRepository projects = mock(ProjectRepository.class);
         RequirementRepository requirements = mock(RequirementRepository.class);
+        when(projects.findByIdForUpdate(projectId))
+                .thenReturn(Optional.of(project));
         BriefVersioningService versioning = mock(BriefVersioningService.class);
         when(projects.findById(projectId)).thenReturn(Optional.of(project));
         when(requirements.save(any(Requirement.class))).thenAnswer(invocation -> {
@@ -62,12 +64,15 @@ class ProjectMutationServiceTest {
                 .approvalStatus(ApprovalStatus.PENDING)
                 .build();
         RequirementRepository requirements = mock(RequirementRepository.class);
+        ProjectRepository projects = mock(ProjectRepository.class);
+        when(projects.findByIdForUpdate(projectId))
+                .thenReturn(Optional.of(project));
         BriefVersioningService versioning = mock(BriefVersioningService.class);
         when(requirements.findById(requirementId))
                 .thenReturn(Optional.of(requirement));
         when(requirements.save(requirement)).thenReturn(requirement);
         ProjectMutationService service = service(
-                mock(ProjectRepository.class), requirements,
+                projects, requirements,
                 mock(EvidenceRepository.class), mock(ClarificationRepository.class),
                 mock(DecisionRepository.class),
                 mock(RequirementRelationRepository.class), versioning);
@@ -96,12 +101,15 @@ class ProjectMutationServiceTest {
                 .approvalStatus(ApprovalStatus.APPROVED)
                 .build();
         RequirementRepository requirements = mock(RequirementRepository.class);
+        ProjectRepository projects = mock(ProjectRepository.class);
+        when(projects.findByIdForUpdate(projectId))
+                .thenReturn(Optional.of(project));
         BriefVersioningService versioning = mock(BriefVersioningService.class);
         when(requirements.findById(requirementId))
                 .thenReturn(Optional.of(requirement));
         when(requirements.save(requirement)).thenReturn(requirement);
         ProjectMutationService service = service(
-                mock(ProjectRepository.class), requirements,
+                projects, requirements,
                 mock(EvidenceRepository.class), mock(ClarificationRepository.class),
                 mock(DecisionRepository.class),
                 mock(RequirementRelationRepository.class), versioning);
@@ -113,8 +121,77 @@ class ProjectMutationServiceTest {
                         .build());
 
         assertEquals(ApprovalStatus.PENDING, result.getApprovalStatus());
+        assertEquals("Original", result.getApprovedTitle());
+        assertEquals("Original wording.", result.getApprovedDescription());
         verify(versioning).createNextVersion(
                 project, "Requirement updated: Revised");
+    }
+
+    @Test
+    void approvingModifiedStatePromotesOnlyItsProposalEvidenceOnce() {
+        UUID projectId = UUID.randomUUID();
+        UUID requirementId = UUID.randomUUID();
+        UUID changeId = UUID.randomUUID();
+        Project project = Project.builder().id(projectId).build();
+        Requirement requirement = Requirement.builder()
+                .id(requirementId)
+                .project(project)
+                .title("Revised")
+                .description("Expanded wording.")
+                .approvedTitle("Original")
+                .approvedDescription("Original wording.")
+                .status(RequirementStatus.CONFIRMED)
+                .approvalStatus(ApprovalStatus.PENDING)
+                .build();
+        ScopeChange change = ScopeChange.builder()
+                .id(changeId)
+                .project(project)
+                .resultingRequirement(requirement)
+                .reviewStatus(ScopeChangeReviewStatus.ACCEPTED)
+                .requirementReviewStatus(ApprovalStatus.PENDING)
+                .build();
+        Evidence proposedEvidence = Evidence.builder()
+                .id(UUID.randomUUID())
+                .project(project)
+                .requirement(requirement)
+                .scopeChange(change)
+                .sourceText("Expanded wording")
+                .lifecycleStatus(EvidenceLifecycleStatus.PENDING_REQUIREMENT_REVIEW)
+                .build();
+        ProjectRepository projects = mock(ProjectRepository.class);
+        RequirementRepository requirements = mock(RequirementRepository.class);
+        EvidenceRepository evidence = mock(EvidenceRepository.class);
+        ScopeChangeRepository changes = mock(ScopeChangeRepository.class);
+        BriefVersioningService versioning = mock(BriefVersioningService.class);
+        when(projects.findByIdForUpdate(projectId))
+                .thenReturn(Optional.of(project));
+        when(requirements.findById(requirementId))
+                .thenReturn(Optional.of(requirement));
+        when(requirements.save(requirement)).thenReturn(requirement);
+        when(changes.findByResultingRequirementIdAndRequirementReviewStatusIn(
+                requirementId,
+                List.of(ApprovalStatus.PENDING, ApprovalStatus.REJECTED)))
+                .thenReturn(List.of(change));
+        when(changes.save(change)).thenReturn(change);
+        when(evidence.findByScopeChangeId(changeId))
+                .thenReturn(List.of(proposedEvidence));
+        when(evidence.saveAll(anyList())).thenAnswer(invocation ->
+                invocation.getArgument(0));
+        ProjectMutationService service = new ProjectMutationService(
+                projects, requirements, evidence,
+                mock(ClarificationRepository.class), mock(DecisionRepository.class),
+                mock(RequirementRelationRepository.class), changes, versioning);
+
+        service.approveRequirement(projectId, requirementId);
+        service.approveRequirement(projectId, requirementId);
+
+        assertEquals("Revised", requirement.getApprovedTitle());
+        assertEquals(ApprovalStatus.APPROVED, change.getRequirementReviewStatus());
+        assertEquals(EvidenceLifecycleStatus.ACTIVE,
+                proposedEvidence.getLifecycleStatus());
+        verify(changes, times(1)).save(change);
+        verify(versioning, times(1)).createNextVersion(
+                project, "Requirement approved: Revised");
     }
 
     @Test
@@ -130,6 +207,9 @@ class ProjectMutationServiceTest {
                 .build();
         ClarificationRepository clarifications =
                 mock(ClarificationRepository.class);
+        ProjectRepository projects = mock(ProjectRepository.class);
+        when(projects.findByIdForUpdate(projectId))
+                .thenReturn(Optional.of(project));
         DecisionRepository decisions = mock(DecisionRepository.class);
         RequirementRelationRepository relations =
                 mock(RequirementRelationRepository.class);
@@ -138,7 +218,7 @@ class ProjectMutationServiceTest {
                 .thenReturn(Optional.of(clarification));
         when(clarifications.save(clarification)).thenReturn(clarification);
         ProjectMutationService service = service(
-                mock(ProjectRepository.class),
+                projects,
                 mock(RequirementRepository.class), mock(EvidenceRepository.class),
                 clarifications, decisions, relations, versioning);
 
@@ -189,11 +269,14 @@ class ProjectMutationServiceTest {
                 .build();
         ClarificationRepository clarifications =
                 mock(ClarificationRepository.class);
+        ProjectRepository projects = mock(ProjectRepository.class);
+        when(projects.findByIdForUpdate(projectId))
+                .thenReturn(Optional.of(clarification.getProject()));
         BriefVersioningService versioning = mock(BriefVersioningService.class);
         when(clarifications.findById(clarificationId))
                 .thenReturn(Optional.of(clarification));
         ProjectMutationService service = service(
-                mock(ProjectRepository.class),
+                projects,
                 mock(RequirementRepository.class), mock(EvidenceRepository.class),
                 clarifications, mock(DecisionRepository.class),
                 mock(RequirementRelationRepository.class), versioning);
@@ -243,6 +326,9 @@ class ProjectMutationServiceTest {
                 .relationType(RelationType.EXTRACTED_FROM)
                 .build();
         RequirementRepository requirements = mock(RequirementRepository.class);
+        ProjectRepository projects = mock(ProjectRepository.class);
+        when(projects.findByIdForUpdate(projectId))
+                .thenReturn(Optional.of(project));
         EvidenceRepository evidences = mock(EvidenceRepository.class);
         ClarificationRepository clarifications =
                 mock(ClarificationRepository.class);
@@ -256,7 +342,7 @@ class ProjectMutationServiceTest {
                 .thenReturn(List.of(clarification));
         when(relations.findByProjectId(projectId)).thenReturn(List.of(relation));
         ProjectMutationService service = service(
-                mock(ProjectRepository.class), requirements, evidences,
+                projects, requirements, evidences,
                 clarifications, mock(DecisionRepository.class), relations,
                 versioning);
 
@@ -279,6 +365,7 @@ class ProjectMutationServiceTest {
             RequirementRelationRepository relations,
             BriefVersioningService versioning) {
         return new ProjectMutationService(projects, requirements, evidence,
-                clarifications, decisions, relations, versioning);
+                clarifications, decisions, relations,
+                mock(ScopeChangeRepository.class), versioning);
     }
 }

@@ -32,7 +32,9 @@ public class ScopeDriftIntegrityService {
                     || change.getTitle().length() > 200
                     || blank(change.getDescription())
                     || blank(change.getReason())
-                    || change.getAffectedRequirementIds() == null) {
+                    || change.getAffectedRequirementIds() == null
+                    || change.getEvidence() == null
+                    || change.getEvidence().isEmpty()) {
                 throw invalidChange();
             }
 
@@ -45,7 +47,7 @@ public class ScopeDriftIntegrityService {
             }
 
             if (changeType != ScopeChangeType.NEW
-                    && change.getAffectedRequirementIds().isEmpty()) {
+                    && change.getAffectedRequirementIds().size() != 1) {
                 throw invalidChange();
             }
 

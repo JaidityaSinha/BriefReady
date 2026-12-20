@@ -20,6 +20,8 @@ public class BriefVersioningService {
     private final DecisionRepository decisionRepository;
     private final RequirementRelationRepository relationRepository;
     private final BriefVersionRepository briefVersionRepository;
+    private final ScopeChangeRepository scopeChangeRepository;
+    private final ProjectRepository projectRepository;
     private final ObjectMapper objectMapper;
 
     public BriefVersioningService(
@@ -29,6 +31,8 @@ public class BriefVersioningService {
             DecisionRepository decisionRepository,
             RequirementRelationRepository relationRepository,
             BriefVersionRepository briefVersionRepository,
+            ScopeChangeRepository scopeChangeRepository,
+            ProjectRepository projectRepository,
             ObjectMapper objectMapper) {
         this.requirementRepository = requirementRepository;
         this.evidenceRepository = evidenceRepository;
@@ -36,16 +40,24 @@ public class BriefVersioningService {
         this.decisionRepository = decisionRepository;
         this.relationRepository = relationRepository;
         this.briefVersionRepository = briefVersionRepository;
+        this.scopeChangeRepository = scopeChangeRepository;
+        this.projectRepository = projectRepository;
         this.objectMapper = objectMapper;
     }
 
     @Transactional
     public BriefVersion createNextVersion(Project project, String changeSummary) {
+        Project lockedProject = projectRepository.findByIdForUpdate(project.getId())
+                .orElseThrow(() -> new IllegalStateException(
+                        "Cannot version a missing project: " + project.getId()));
         List<BriefVersion> versions = briefVersionRepository
-                .findByProjectIdOrderByVersionNumberDesc(project.getId());
+                .findByProjectIdOrderByVersionNumberDesc(lockedProject.getId());
         BriefVersion previous = versions.isEmpty() ? null : versions.get(0);
         JsonNode previousSnapshot = readPreviousSnapshot(previous);
-        Map<String, Object> snapshot = buildSnapshot(project, previousSnapshot);
+        int nextVersionNumber = previous == null
+                ? 1 : previous.getVersionNumber() + 1;
+        Map<String, Object> snapshot = buildSnapshot(
+                lockedProject, previousSnapshot, nextVersionNumber);
 
         String serializedSnapshot;
         try {
@@ -56,9 +68,8 @@ public class BriefVersioningService {
         }
 
         BriefVersion version = BriefVersion.builder()
-                .project(project)
-                .versionNumber(previous == null
-                        ? 1 : previous.getVersionNumber() + 1)
+                .project(lockedProject)
+                .versionNumber(nextVersionNumber)
                 .snapshot(serializedSnapshot)
                 .changeSummary(truncateCodePoints(changeSummary, 500))
                 .build();
@@ -78,7 +89,7 @@ public class BriefVersioningService {
     }
 
     private Map<String, Object> buildSnapshot(
-            Project project, JsonNode previousSnapshot) {
+            Project project, JsonNode previousSnapshot, int versionNumber) {
 
         UUID projectId = project.getId();
         List<Evidence> evidence = evidenceRepository.findByProjectId(projectId);
@@ -91,6 +102,8 @@ public class BriefVersioningService {
 
         Map<String, Object> snapshot = new LinkedHashMap<>();
         snapshot.put("projectId", projectId);
+        snapshot.put("versionNumber", versionNumber);
+        snapshot.put("versionLabel", versionLabel(versionNumber));
         snapshot.put("projectName", project.getName());
         snapshot.put("originalRequest", project.getOriginalRequest());
         snapshot.put("projectOverview", previousSnapshot != null
@@ -104,7 +117,11 @@ public class BriefVersioningService {
                     item.put("description", requirement.getDescription());
                     item.put("status", requirement.getStatus());
                     item.put("approvalStatus", requirement.getApprovalStatus());
+                    item.put("active", requirement.isActive());
                     item.put("sourceText", requirement.getSourceText());
+                    item.put("approvedTitle", requirement.getApprovedTitle());
+                    item.put("approvedDescription",
+                            requirement.getApprovedDescription());
                     item.put("evidence", evidenceByRequirement
                             .getOrDefault(requirement.getId(), List.of()).stream()
                             .map(record -> evidenceSnapshot(record))
@@ -146,6 +163,7 @@ public class BriefVersioningService {
                 ? previousSnapshot.get("conflicts") : List.of());
         snapshot.put("suggestedDeliverables", suggestedDeliverables(
                 previousSnapshot, requirements.stream()
+                        .filter(Requirement::isActive)
                         .map(Requirement::getId)
                         .collect(Collectors.toSet())));
         snapshot.put("relationships", relationRepository.findByProjectId(projectId)
@@ -162,6 +180,38 @@ public class BriefVersioningService {
                     return item;
                 })
                 .toList());
+        snapshot.put("scopeChanges", scopeChangeRepository
+                .findByProjectIdOrderByCreatedAtDesc(projectId).stream()
+                .map(change -> {
+                    Map<String, Object> item = new LinkedHashMap<>();
+                    item.put("id", change.getId());
+                    item.put("changeType", change.getChangeType());
+                    item.put("title", change.getTitle());
+                    item.put("description", change.getDescription());
+                    item.put("originalText", change.getOriginalText());
+                    item.put("proposedText", change.getProposedText());
+                    item.put("newClientRequest", change.getNewClientRequest());
+                    item.put("reason", change.getReason());
+                    item.put("affectedRequirementIds",
+                            change.getAffectedRequirementIds());
+                    item.put("reviewStatus", change.getReviewStatus());
+                    item.put("requirementReviewStatus",
+                            change.getRequirementReviewStatus());
+                    item.put("removalReviewStatus",
+                            change.getRemovalReviewStatus());
+                    item.put("resultingRequirementId",
+                            change.getResultingRequirement() == null
+                                    ? null : change.getResultingRequirement().getId());
+                    item.put("createdAt", change.getCreatedAt());
+                    item.put("reviewedAt", change.getReviewedAt());
+                    item.put("removalReviewedAt", change.getRemovalReviewedAt());
+                    item.put("evidence", evidenceRepository
+                            .findByScopeChangeId(change.getId()).stream()
+                            .map(this::evidenceSnapshot)
+                            .toList());
+                    return item;
+                })
+                .toList());
         return snapshot;
     }
 
@@ -171,7 +221,19 @@ public class BriefVersioningService {
         item.put("sourceText", evidence.getSourceText());
         item.put("startOffset", evidence.getStartOffset());
         item.put("endOffset", evidence.getEndOffset());
+        item.put("requirementId", evidence.getRequirement() == null
+                ? null : evidence.getRequirement().getId());
+        item.put("scopeChangeId", evidence.getScopeChange() == null
+                ? null : evidence.getScopeChange().getId());
+        item.put("lifecycleStatus", evidence.getLifecycleStatus());
         return item;
+    }
+
+    public static String versionLabel(Integer versionNumber) {
+        if (versionNumber == null || versionNumber < 1) {
+            throw new IllegalArgumentException("Version number must be positive");
+        }
+        return "1." + (versionNumber - 1);
     }
 
     private List<Map<String, Object>> suggestedDeliverables(

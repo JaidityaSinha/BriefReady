@@ -2,6 +2,7 @@
 import json
 from models.analysis_schema import ScopeDriftResponse
 from services.groq_service import client, MODEL_NAME
+from services.evidence_utils import add_scope_change_evidence_offsets
 
 def analyze_scope_drift(approved_brief, new_client_request):
     prompt = f"""
@@ -36,8 +37,10 @@ def analyze_scope_drift(approved_brief, new_client_request):
     20. Keep descriptions concise and understandable to clients.
     21. Do not treat any detected change as automatically approved.
     22. All changes must be presented for human review.
-    23. Return an empty changes array if no changes are detected.
-    24. Return valid JSON matching the required schema.
+    23. For each change, include one or more exact, contiguous quotes from the NEW CLIENT REQUEST that directly support it.
+    24. Evidence text must be copied verbatim; never paraphrase, combine separate spans, or include offsets.
+    25. Return an empty changes array if no changes are detected.
+    26. Return valid JSON matching the required schema.
     """
 
     response = client.chat.completions.create(
@@ -67,6 +70,7 @@ def analyze_scope_drift(approved_brief, new_client_request):
     for change in result["changes"]:
         change["tempId"] = "SD" + str(number)
         number += 1
+    add_scope_change_evidence_offsets(result["changes"], new_client_request)
 
     # Collect valid requirement IDs from the approved brief
     valid_ids = []

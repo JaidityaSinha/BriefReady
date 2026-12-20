@@ -2,6 +2,7 @@ package com.briefready.backend.service;
 
 import com.briefready.backend.dto.response.ScopeDriftChangeDTO;
 import com.briefready.backend.dto.response.ScopeDriftResponseDTO;
+import com.briefready.backend.dto.response.EvidenceDTO;
 import com.briefready.backend.exception.InvalidAiResponseException;
 import org.junit.jupiter.api.Test;
 
@@ -52,6 +53,11 @@ class ScopeDriftIntegrityServiceTest {
                 .affectedRequirementIds(requirementIds)
                 .impact("MEDIUM")
                 .reason("This was not part of the approved scope.")
+                .evidence(List.of(EvidenceDTO.builder()
+                        .text("Add an analytics dashboard.")
+                        .startOffset(0)
+                        .endOffset(27)
+                        .build()))
                 .build();
     }
 }

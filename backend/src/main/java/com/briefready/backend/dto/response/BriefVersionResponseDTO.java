@@ -19,6 +19,8 @@ public class BriefVersionResponseDTO {
 
     private Integer versionNumber;
 
+    private String versionLabel;
+
     private JsonNode snapshot;
 
     private String changeSummary;

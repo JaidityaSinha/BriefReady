@@ -48,10 +48,10 @@ public class ProjectDashboardService {
                 .id(project.getId())
                 .name(project.getName())
                 .updatedAt(project.getUpdatedAt())
-                .requirementCount(requirementRepository.countByProjectId(
+                .requirementCount(requirementRepository.countByProjectIdAndActiveTrue(
                         project.getId()))
                 .pendingApprovalCount(requirementRepository
-                        .countByProjectIdAndApprovalStatus(
+                        .countByProjectIdAndActiveTrueAndApprovalStatus(
                                 project.getId(), ApprovalStatus.PENDING))
                 .openClarificationCount(clarificationRepository
                         .countByProjectIdAndStatusIn(

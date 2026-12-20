@@ -28,5 +28,11 @@ public class RequirementResponseDTO {
 
     private String sourceText;
 
+    private String approvedTitle;
+
+    private String approvedDescription;
+
+    private boolean active;
+
     private LocalDateTime createdAt;
 }

@@ -28,8 +28,8 @@ class ProjectDashboardServiceTest {
                 mock(ClarificationRepository.class);
         ScopeChangeRepository scopeChanges = mock(ScopeChangeRepository.class);
         when(projects.findAllByOrderByUpdatedAtDesc()).thenReturn(List.of(project));
-        when(requirements.countByProjectId(projectId)).thenReturn(5L);
-        when(requirements.countByProjectIdAndApprovalStatus(
+        when(requirements.countByProjectIdAndActiveTrue(projectId)).thenReturn(5L);
+        when(requirements.countByProjectIdAndActiveTrueAndApprovalStatus(
                 projectId, ApprovalStatus.PENDING)).thenReturn(2L);
         when(clarifications.countByProjectIdAndStatusIn(
                 projectId, List.of(ClarificationStatus.OPEN,

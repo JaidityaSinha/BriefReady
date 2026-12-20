@@ -2,6 +2,7 @@ package com.briefready.backend.entity;
 
 import jakarta.persistence.*;
 import lombok.*;
+import com.briefready.backend.enums.EvidenceLifecycleStatus;
 
 import java.time.LocalDateTime;
 import java.util.UUID;
@@ -27,6 +28,16 @@ public class Evidence {
     @JoinColumn(name = "requirement_id")
     private Requirement requirement;
 
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "scope_change_id")
+    private ScopeChange scopeChange;
+
+    @Enumerated(EnumType.STRING)
+    @Column(nullable = false, length = 40)
+    @Builder.Default
+    private EvidenceLifecycleStatus lifecycleStatus =
+            EvidenceLifecycleStatus.ACTIVE;
+
     @Column(nullable = false, columnDefinition = "TEXT")
     private String sourceText;
 
@@ -42,5 +53,8 @@ public class Evidence {
     @PrePersist
     protected void onCreate() {
         createdAt = LocalDateTime.now();
+        if (lifecycleStatus == null) {
+            lifecycleStatus = EvidenceLifecycleStatus.ACTIVE;
+        }
     }
 }

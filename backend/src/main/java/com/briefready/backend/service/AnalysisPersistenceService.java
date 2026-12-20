@@ -309,6 +309,8 @@ public class AnalysisPersistenceService {
 
         Map<String, Object> snapshot = new LinkedHashMap<>();
         snapshot.put("projectId", project.getId());
+        snapshot.put("versionNumber", 1);
+        snapshot.put("versionLabel", BriefVersioningService.versionLabel(1));
         snapshot.put("projectName", project.getName());
         snapshot.put("originalRequest", project.getOriginalRequest());
         snapshot.put("projectOverview", analysisResponse.getProjectOverview());
@@ -322,6 +324,9 @@ public class AnalysisPersistenceService {
             item.put("description", requirement.getDescription());
             item.put("status", requirement.getStatus());
             item.put("approvalStatus", requirement.getApprovalStatus());
+            item.put("active", requirement.isActive());
+            item.put("approvedTitle", requirement.getApprovedTitle());
+            item.put("approvedDescription", requirement.getApprovedDescription());
             item.put("sourceText", requirement.getSourceText());
             item.put("evidence", evidence.entrySet().stream()
                     .filter(entry -> Objects.equals(
@@ -339,6 +344,8 @@ public class AnalysisPersistenceService {
                                 evidenceRecord.getStartOffset());
                         evidenceSnapshot.put("endOffset",
                                 evidenceRecord.getEndOffset());
+                        evidenceSnapshot.put("lifecycleStatus",
+                                evidenceRecord.getLifecycleStatus());
                         return evidenceSnapshot;
                     })
                     .toList());
@@ -374,6 +381,7 @@ public class AnalysisPersistenceService {
                     return item;
                 })
                 .toList());
+        snapshot.put("scopeChanges", List.of());
 
         String serializedSnapshot;
         try {

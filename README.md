@@ -67,7 +67,7 @@ Deploy PostgreSQL, the AI service, the Spring API, and the static frontend as se
 - Create a managed PostgreSQL database and a dedicated application user.
 - Provide the backend JDBC URL in `DB_URL`, for example `jdbc:postgresql://<private-host>:5432/<database>`.
 - Configure `DB_USERNAME` and `DB_PASSWORD` as secrets in the hosting provider.
-- This MVP uses Hibernate schema updates (`DDL_AUTO=update`) and does not yet include database migrations. Back up the database before deployments; adopt explicit migrations before production use.
+- Apply `backend/src/main/resources/db/migration/V1__scope_drift_brief_lifecycle.sql` to an existing database after confirming its schema matches the current JPA mappings and taking a backup. The repository does not run SQL migrations automatically; Hibernate `DDL_AUTO=update` is not a substitute for this deployment migration.
 
 ### AI service
 

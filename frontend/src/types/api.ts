@@ -88,6 +88,9 @@ export interface RequirementResponse {
     status: string;
     approvalStatus: "PENDING" | "APPROVED" | "REJECTED";
     sourceText: string | null;
+    approvedTitle: string | null;
+    approvedDescription: string | null;
+    active: boolean;
     createdAt: string;
 }
 
@@ -107,7 +110,8 @@ export type GraphNodeType =
     | "REQUIREMENT"
     | "EVIDENCE"
     | "CLARIFICATION"
-    | "DECISION";
+    | "DECISION"
+    | "SCOPE_CHANGE";
 
 export interface GraphNodeResponse {
     id: string;
@@ -134,6 +138,8 @@ export interface EvidenceResponse {
     id: string;
     projectId: string;
     requirementId: string | null;
+    scopeChangeId: string | null;
+    lifecycleStatus: "PROPOSAL" | "PENDING_REQUIREMENT_REVIEW" | "ACTIVE";
     sourceText: string;
     startOffset: number | null;
     endOffset: number | null;
@@ -143,6 +149,7 @@ export interface EvidenceResponse {
 export interface BriefVersionSummary {
     id: string;
     versionNumber: number;
+    versionLabel: string;
     changeSummary: string | null;
     createdAt: string;
 }
@@ -152,6 +159,9 @@ export interface SnapshotEvidence {
     sourceText: string;
     startOffset: number | null;
     endOffset: number | null;
+    requirementId?: string | null;
+    scopeChangeId?: string | null;
+    lifecycleStatus?: "PROPOSAL" | "PENDING_REQUIREMENT_REVIEW" | "ACTIVE";
 }
 
 export interface SnapshotRequirement {
@@ -160,6 +170,9 @@ export interface SnapshotRequirement {
     description: string | null;
     status: string;
     approvalStatus: string;
+    active?: boolean;
+    approvedTitle?: string | null;
+    approvedDescription?: string | null;
     evidence: SnapshotEvidence[];
 }
 
@@ -184,6 +197,8 @@ export interface SnapshotDeliverable {
 }
 
 export interface BriefSnapshot {
+    versionNumber?: number;
+    versionLabel?: string;
     projectName?: string;
     projectOverview?: string;
     originalRequest?: string;
@@ -192,12 +207,28 @@ export interface BriefSnapshot {
     decisions?: SnapshotDecision[];
     conflicts?: Array<string | { description?: string }>;
     suggestedDeliverables?: SnapshotDeliverable[];
+    scopeChanges?: Array<{
+        id: string;
+        changeType: ScopeChangeType;
+        title: string;
+        description: string;
+        originalText: string | null;
+        proposedText: string | null;
+        newClientRequest: string;
+        reason: string;
+        reviewStatus: ScopeChangeReviewStatus;
+        requirementReviewStatus: "PENDING" | "APPROVED" | "REJECTED" | null;
+        removalReviewStatus: "PENDING" | "APPROVED" | "REJECTED" | null;
+        resultingRequirementId: string | null;
+        evidence: SnapshotEvidence[];
+    }>;
 }
 
 export interface BriefVersionResponse {
     id: string;
     projectId: string;
     versionNumber: number;
+    versionLabel: string;
     snapshot: BriefSnapshot;
     changeSummary: string | null;
     createdAt: string;
@@ -211,6 +242,7 @@ export type ScopeChangeType =
 
 export type ScopeImpact = "LOW" | "MEDIUM" | "HIGH";
 export type ScopeChangeReviewStatus = "PENDING" | "ACCEPTED" | "REJECTED";
+export type ScopeRemovalReviewStatus = "PENDING" | "APPROVED" | "REJECTED";
 
 export interface ScopeChangeResponse {
     id: string;
@@ -225,8 +257,13 @@ export interface ScopeChangeResponse {
     newClientRequest: string;
     reason: string;
     reviewStatus: ScopeChangeReviewStatus;
+    resultingRequirementId: string | null;
+    removalReviewStatus: ScopeRemovalReviewStatus | null;
+    requirementReviewStatus: "PENDING" | "APPROVED" | "REJECTED" | null;
+    evidence: EvidenceResponse[];
     createdAt: string;
     reviewedAt: string | null;
+    removalReviewedAt: string | null;
 }
 
 export interface ScopeDriftAnalysisResponse {

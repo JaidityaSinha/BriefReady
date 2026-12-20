@@ -20,11 +20,13 @@ import {
     getProjectClarifications,
     getProjectEvidence,
     getProjectRequirements,
+    getProjectScopeChanges,
     getProjectVersion,
     getProjectVersions,
     getProjects,
     resolveClarification,
     reviewRequirement,
+    reviewRemovalProposal,
     updateRequirement,
 } from "../services/projectApi";
 import type {
@@ -34,12 +36,14 @@ import type {
     EvidenceResponse,
     ProjectSummary,
     RequirementResponse,
+    ScopeChangeResponse,
 } from "../types/api";
 import "./ProjectBriefPage.css";
 
 interface BriefData {
     project: ProjectSummary;
     requirements: RequirementResponse[];
+    scopeChanges: ScopeChangeResponse[];
     clarifications: ClarificationResponse[];
     evidence: EvidenceResponse[];
     versions: BriefVersionSummary[];
@@ -51,12 +55,13 @@ const EMPTY_REQUIREMENTS: RequirementResponse[] = [];
 const EMPTY_CLARIFICATIONS: ClarificationResponse[] = [];
 
 async function loadBriefData(projectId: string): Promise<BriefData> {
-    const [project, requirements, clarifications, evidence, versions] = await Promise.all([
+    const [project, requirements, clarifications, evidence, versions, scopeChanges] = await Promise.all([
         getProject(projectId),
         getProjectRequirements(projectId),
         getProjectClarifications(projectId),
         getProjectEvidence(projectId),
         getProjectVersions(projectId),
+        getProjectScopeChanges(projectId),
     ]);
     const latestVersion = versions[0]
         ? await getProjectVersion(projectId, versions[0].versionNumber)
@@ -64,6 +69,7 @@ async function loadBriefData(projectId: string): Promise<BriefData> {
     return {
         project,
         requirements,
+        scopeChanges,
         clarifications,
         evidence,
         versions,
@@ -140,7 +146,9 @@ function ProjectBriefPage() {
         };
     }, [projectId]);
 
-    const requirements = data?.requirements ?? EMPTY_REQUIREMENTS;
+    const requirements = data?.requirements.filter((item) => item.active)
+        ?? EMPTY_REQUIREMENTS;
+    const scopeChanges = data?.scopeChanges ?? [];
     const clarifications = data?.clarifications ?? EMPTY_CLARIFICATIONS;
     const explicitRequirements = useMemo(
         () => requirements.filter((item) => item.status === "CONFIRMED"),
@@ -272,6 +280,25 @@ function ProjectBriefPage() {
         }
     }
 
+    async function setRemovalApproval(
+        change: ScopeChangeResponse,
+        decision: "approve" | "reject",
+    ) {
+        setSavingId(change.id);
+        setError(null);
+        try {
+            await reviewRemovalProposal(projectId, change.id, decision);
+            setNotice(decision === "approve"
+                ? "Removal approved. The original requirement is now out of active scope."
+                : "Removal rejected. The original requirement remains active.");
+            await refreshProject();
+        } catch (reviewError: unknown) {
+            setError(getApiErrorMessage(reviewError));
+        } finally {
+            setSavingId(null);
+        }
+    }
+
     async function removeRequirement(requirement: RequirementResponse) {
         if (!window.confirm(`Remove "${requirement.title}" from this brief?`)) {
             return;
@@ -331,8 +358,8 @@ function ProjectBriefPage() {
             snapshot?.projectOverview ?? "",
             `Original request:\n${data.project.originalRequest}`,
             "Requirements:",
-            ...requirements.map((item) =>
-                `- [${item.approvalStatus}] ${item.title} (${item.status === "CONFIRMED" ? "EXPLICIT" : item.status})${item.description ? `: ${item.description}` : ""}${data.evidence.filter((record) => record.requirementId === item.id).map((record) => `\n  Evidence: "${record.sourceText}"`).join("")}`,
+            ...requirements.filter((item) => item.active).map((item) =>
+                `- [${item.approvalStatus}] ${item.title} (${item.status === "CONFIRMED" ? "EXPLICIT" : item.status})${item.description ? `: ${item.description}` : ""}${data.evidence.filter((record) => record.requirementId === item.id && record.lifecycleStatus === "ACTIVE").map((record) => `\n  Evidence: "${record.sourceText}"`).join("")}`,
             ),
             "Clarifications:",
             ...clarifications.map((item) =>
@@ -369,7 +396,12 @@ function ProjectBriefPage() {
         const editing = editingId === requirement.id;
         const busy = savingId === requirement.id;
         const requirementEvidence = data?.evidence.filter(
-            (record) => record.requirementId === requirement.id,
+            (record) => record.requirementId === requirement.id
+                && record.lifecycleStatus === "ACTIVE",
+        ) ?? [];
+        const proposalEvidence = data?.evidence.filter(
+            (record) => record.requirementId === requirement.id
+                && record.lifecycleStatus !== "ACTIVE",
         ) ?? [];
         const classificationLabel = classification === "CONFIRMED"
             ? "EXPLICIT" : classification;
@@ -449,6 +481,15 @@ function ProjectBriefPage() {
                                 {requirement.description}
                             </p>
                         )}
+                        {requirement.approvedTitle
+                            && requirement.approvalStatus !== "APPROVED" && (
+                            <div className="brief-wording-context">
+                                <strong>Last approved version:</strong>{" "}
+                                {requirement.approvedTitle}
+                                {requirement.approvedDescription
+                                    ? ` — ${requirement.approvedDescription}` : ""}
+                            </div>
+                        )}
                         {requirementEvidence.length > 0
                             ? requirementEvidence.map((record) => (
                                 <blockquote className="brief-evidence" key={record.id}>
@@ -464,6 +505,13 @@ function ProjectBriefPage() {
                                     <span>Source evidence</span>
                                 </blockquote>
                             )}
+                        {proposalEvidence.map((record) => (
+                            <blockquote className="brief-evidence brief-evidence--proposal"
+                                key={record.id}>
+                                “{record.sourceText}”
+                                <span>Scope proposal evidence · not active support · offsets {record.startOffset ?? "—"}–{record.endOffset ?? "—"}</span>
+                            </blockquote>
+                        ))}
                         {requirement.approvalStatus !== "APPROVED" && (
                             <div className="brief-action-row">
                                 <button
@@ -690,6 +738,153 @@ function ProjectBriefPage() {
                     <section className="brief-work-section">
                         <div className="brief-section-heading">
                             <div>
+                                <h2>Scope change proposals</h2>
+                                <p>
+                                    Rejected proposals remain recorded here; removal proposals
+                                    use their own approval decision.
+                                </p>
+                            </div>
+                        </div>
+                        {scopeChanges.filter((change) =>
+                            change.changeType === "REMOVED"
+                            && change.reviewStatus === "ACCEPTED"
+                            && change.removalReviewStatus === "PENDING").map((change) => (
+                            <article className="brief-scope-change" key={change.id}>
+                                <div className="brief-scope-change__heading">
+                                    <span>REMOVAL PROPOSAL · PENDING APPROVAL</span>
+                                    <strong>{change.title}</strong>
+                                </div>
+                                <p>{change.description}</p>
+                                {change.originalText && (
+                                    <blockquote>{change.originalText}</blockquote>
+                                )}
+                                <p className="brief-scope-change__source">
+                                    Client request: {change.newClientRequest}
+                                </p>
+                                {change.evidence.map((item) => (
+                                    <blockquote className="brief-evidence" key={item.id}>
+                                        “{item.sourceText}”
+                                        <span>Removal proposal evidence · offsets {item.startOffset ?? "—"}–{item.endOffset ?? "—"}</span>
+                                    </blockquote>
+                                ))}
+                                <div className="brief-action-row">
+                                    <button
+                                        className="brief-button brief-button--quiet"
+                                        disabled={savingId === change.id}
+                                        onClick={() => setRemovalApproval(change, "reject")}
+                                    >
+                                        Reject removal
+                                    </button>
+                                    <button
+                                        className="brief-button brief-button--primary"
+                                        disabled={savingId === change.id}
+                                        onClick={() => setRemovalApproval(change, "approve")}
+                                    >
+                                        {savingId === change.id
+                                            ? <LoaderCircle size={14} className="brief-spinner" />
+                                            : <Check size={14} />}
+                                        Approve removal
+                                    </button>
+                                </div>
+                            </article>
+                        ))}
+                        {scopeChanges.filter((change) =>
+                            change.reviewStatus === "ACCEPTED"
+                            && change.changeType !== "REMOVED"
+                            && change.requirementReviewStatus === "PENDING").map((change) => (
+                            <article className="brief-scope-change" key={`pending-${change.id}`}>
+                                <div className="brief-scope-change__heading">
+                                    <span>{change.changeType} · REQUIREMENT REVIEW PENDING</span>
+                                    <strong>{change.title}</strong>
+                                </div>
+                                <p>{change.description}</p>
+                                {change.originalText && (
+                                    <blockquote>Original approved scope: {change.originalText}</blockquote>
+                                )}
+                                {change.proposedText && (
+                                    <blockquote>Proposed change: {change.proposedText}</blockquote>
+                                )}
+                                <p className="brief-scope-change__source">
+                                    Client request: {change.newClientRequest}
+                                </p>
+                                {change.evidence.map((item) => (
+                                    <blockquote className="brief-evidence brief-evidence--proposal"
+                                        key={item.id}>
+                                        “{item.sourceText}”
+                                        <span>Pending proposal evidence · not active support · offsets {item.startOffset ?? "—"}–{item.endOffset ?? "—"}</span>
+                                    </blockquote>
+                                ))}
+                                <p>
+                                    Review the requirement above using its normal Approve/Reject
+                                    controls.
+                                </p>
+                            </article>
+                        ))}
+                        {scopeChanges.filter((change) =>
+                            change.changeType === "REMOVED"
+                            && change.reviewStatus === "ACCEPTED"
+                            && change.removalReviewStatus === "APPROVED").map((change) => (
+                            <article className="brief-scope-change" key={`approved-${change.id}`}>
+                                <div className="brief-scope-change__heading">
+                                    <span>REMOVAL APPROVED</span>
+                                    <strong>{change.title}</strong>
+                                </div>
+                                <p>{change.description}</p>
+                                {change.originalText && (
+                                    <blockquote>{change.originalText}</blockquote>
+                                )}
+                                <p className="brief-scope-change__source">
+                                    Client request: {change.newClientRequest}
+                                </p>
+                                {change.evidence.map((item) => (
+                                    <blockquote className="brief-evidence" key={item.id}>
+                                        “{item.sourceText}”
+                                        <span>Removal proposal evidence · offsets {item.startOffset ?? "—"}–{item.endOffset ?? "—"}</span>
+                                    </blockquote>
+                                ))}
+                            </article>
+                        ))}
+                        {scopeChanges.filter((change) =>
+                            change.reviewStatus === "REJECTED"
+                            || change.requirementReviewStatus === "REJECTED"
+                            || change.removalReviewStatus === "REJECTED").map((change) => (
+                            <article className="brief-scope-change brief-scope-change--rejected"
+                                key={`rejected-${change.id}`}>
+                                <div className="brief-scope-change__heading">
+                                    <span>REJECTED · {change.changeType}</span>
+                                    <strong>{change.title}</strong>
+                                </div>
+                                <p>{change.description}</p>
+                                {change.originalText && (
+                                    <blockquote>Original: {change.originalText}</blockquote>
+                                )}
+                                {change.proposedText && (
+                                    <blockquote>Proposed: {change.proposedText}</blockquote>
+                                )}
+                                <p className="brief-scope-change__source">
+                                    Client request: {change.newClientRequest}
+                                </p>
+                                <p><strong>Decision reason:</strong> {change.reason}</p>
+                                {change.evidence.map((item) => (
+                                    <blockquote className="brief-evidence" key={item.id}>
+                                        “{item.sourceText}”
+                                        <span>Proposal evidence · offsets {item.startOffset ?? "—"}–{item.endOffset ?? "—"}</span>
+                                    </blockquote>
+                                ))}
+                                <span className="brief-scope-change__decision">
+                                    {change.removalReviewStatus === "REJECTED"
+                                        ? "Removal proposal rejected"
+                                        : change.requirementReviewStatus === "REJECTED"
+                                            ? "Requirement proposal rejected"
+                                            : "Scope proposal rejected"}
+                                </span>
+                            </article>
+                        ))}
+                    </section>
+
+                    <section className="brief-work-section">
+                        <div className="brief-section-heading">
+                            <div>
                                 <h2>Clarifications and missing decisions</h2>
                                 <p>Answer open questions before committing to unresolved scope.</p>
                             </div>
@@ -809,7 +1004,7 @@ function ProjectBriefPage() {
                     )}
 
                     <p className="brief-version-note">
-                        Current brief version: v{data.versions[0]?.versionNumber ?? 1}
+                        Current brief version: v{data.versions[0]?.versionLabel ?? "1.0"}
                         {" · "}
                         <Link to={`/history?projectId=${projectId}`}>
                             View version history

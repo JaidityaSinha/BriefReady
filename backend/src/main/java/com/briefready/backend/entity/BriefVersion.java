@@ -7,7 +7,11 @@ import java.time.LocalDateTime;
 import java.util.UUID;
 
 @Entity
-@Table(name = "brief_versions")
+@Table(name = "brief_versions", uniqueConstraints = {
+        @UniqueConstraint(
+                name = "uk_brief_versions_project_version",
+                columnNames = {"project_id", "version_number"})
+})
 @Getter
 @Setter
 @NoArgsConstructor

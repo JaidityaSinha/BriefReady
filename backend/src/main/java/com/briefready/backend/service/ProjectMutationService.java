@@ -21,6 +21,7 @@ public class ProjectMutationService {
     private final ClarificationRepository clarificationRepository;
     private final DecisionRepository decisionRepository;
     private final RequirementRelationRepository relationRepository;
+    private final ScopeChangeRepository scopeChangeRepository;
     private final BriefVersioningService briefVersioningService;
 
     public ProjectMutationService(
@@ -30,6 +31,7 @@ public class ProjectMutationService {
             ClarificationRepository clarificationRepository,
             DecisionRepository decisionRepository,
             RequirementRelationRepository relationRepository,
+            ScopeChangeRepository scopeChangeRepository,
             BriefVersioningService briefVersioningService) {
         this.projectRepository = projectRepository;
         this.requirementRepository = requirementRepository;
@@ -37,6 +39,7 @@ public class ProjectMutationService {
         this.clarificationRepository = clarificationRepository;
         this.decisionRepository = decisionRepository;
         this.relationRepository = relationRepository;
+        this.scopeChangeRepository = scopeChangeRepository;
         this.briefVersioningService = briefVersioningService;
     }
 
@@ -44,7 +47,7 @@ public class ProjectMutationService {
     public RequirementResponseDTO createRequirement(
             UUID projectId, CreateRequirementRequest request) {
 
-        Project project = requireProject(projectId);
+        Project project = requireProjectForUpdate(projectId);
         Requirement requirement = requirementRepository.save(Requirement.builder()
                 .project(project)
                 .title(request.getTitle().trim())
@@ -63,17 +66,17 @@ public class ProjectMutationService {
             UUID requirementId,
             UpdateRequirementRequest request) {
 
+        requireProjectForUpdate(projectId);
         Requirement requirement = requireRequirement(projectId, requirementId);
         boolean changed = !Objects.equals(
                 requirement.getTitle(), request.getTitle().trim())
                 || !Objects.equals(
                 requirement.getDescription(), request.getDescription());
         if (changed) {
+            preserveApprovedContent(requirement);
             requirement.setTitle(request.getTitle().trim());
             requirement.setDescription(request.getDescription());
-            if (requirement.getStatus() == RequirementStatus.CONFIRMED) {
-                requirement.setStatus(RequirementStatus.INFERRED);
-            }
+
             requirement.setApprovalStatus(ApprovalStatus.PENDING);
             requirementRepository.save(requirement);
             briefVersioningService.createNextVersion(
@@ -99,6 +102,7 @@ public class ProjectMutationService {
 
     @Transactional
     public void deleteRequirement(UUID projectId, UUID requirementId) {
+        requireProjectForUpdate(projectId);
         Requirement requirement = requireRequirement(projectId, requirementId);
         UUID requirementUuid = requirement.getId();
         List<Evidence> linkedEvidence = evidenceRepository
@@ -106,10 +110,25 @@ public class ProjectMutationService {
                 .filter(item -> item.getRequirement() != null
                         && requirementUuid.equals(item.getRequirement().getId()))
                 .toList();
+        List<Evidence> proposalEvidence = linkedEvidence.stream()
+                .filter(item -> item.getScopeChange() != null)
+                .toList();
+        List<Evidence> evidenceToDelete = linkedEvidence.stream()
+                .filter(item -> item.getScopeChange() == null)
+                .toList();
+        proposalEvidence.forEach(item -> {
+            item.setRequirement(null);
+            item.setLifecycleStatus(EvidenceLifecycleStatus.PROPOSAL);
+        });
+        evidenceRepository.saveAll(proposalEvidence);
+        List<ScopeChange> linkedChanges = scopeChangeRepository
+                .findByResultingRequirementId(requirementUuid);
+        linkedChanges.forEach(item -> item.setResultingRequirement(null));
+        scopeChangeRepository.saveAll(linkedChanges);
 
         Set<UUID> removedNodeIds = new HashSet<>();
         removedNodeIds.add(requirementUuid);
-        linkedEvidence.stream().map(Evidence::getId).forEach(removedNodeIds::add);
+        evidenceToDelete.stream().map(Evidence::getId).forEach(removedNodeIds::add);
 
         List<RequirementRelation> affectedRelations = relationRepository
                 .findByProjectId(projectId).stream()
@@ -120,7 +139,7 @@ public class ProjectMutationService {
         relationRepository.deleteAll(affectedRelations);
         relationRepository.flush();
 
-        evidenceRepository.deleteAll(linkedEvidence);
+        evidenceRepository.deleteAll(evidenceToDelete);
         evidenceRepository.flush();
 
         List<Clarification> linkedClarifications = clarificationRepository
@@ -144,6 +163,7 @@ public class ProjectMutationService {
             UUID clarificationId,
             ClarificationAnswerRequest request) {
 
+        requireProjectForUpdate(projectId);
         Clarification clarification =
                 requireClarification(projectId, clarificationId);
         if (clarification.getStatus() == ClarificationStatus.RESOLVED
@@ -170,6 +190,7 @@ public class ProjectMutationService {
     public ClarificationResponseDTO resolveClarification(
             UUID projectId, UUID clarificationId) {
 
+        requireProjectForUpdate(projectId);
         Clarification clarification =
                 requireClarification(projectId, clarificationId);
         if (clarification.getAnswer() == null
@@ -197,6 +218,7 @@ public class ProjectMutationService {
             UUID clarificationId,
             CreateDecisionRequest request) {
 
+        requireProjectForUpdate(projectId);
         Clarification clarification =
                 requireClarification(projectId, clarificationId);
         if (clarification.getAnswer() == null
@@ -239,9 +261,18 @@ public class ProjectMutationService {
             UUID requirementId,
             ApprovalStatus approvalStatus) {
 
+        requireProjectForUpdate(projectId);
         Requirement requirement = requireRequirement(projectId, requirementId);
         if (requirement.getApprovalStatus() != approvalStatus) {
+            preserveApprovedContent(requirement);
             requirement.setApprovalStatus(approvalStatus);
+            if (approvalStatus == ApprovalStatus.APPROVED) {
+                requirement.setApprovedTitle(requirement.getTitle());
+                requirement.setApprovedDescription(requirement.getDescription());
+                activateScopeChangeEvidence(requirement);
+            } else {
+                rejectScopeChangeEvidence(requirement);
+            }
             requirementRepository.save(requirement);
             briefVersioningService.createNextVersion(
                     requirement.getProject(),
@@ -251,8 +282,69 @@ public class ProjectMutationService {
         return toRequirementResponse(requirement, projectId);
     }
 
-    private Project requireProject(UUID projectId) {
-        return projectRepository.findById(projectId)
+    private void preserveApprovedContent(Requirement requirement) {
+        if (requirement.getApprovedTitle() == null
+                && requirement.getApprovalStatus() == ApprovalStatus.APPROVED) {
+            requirement.setApprovedTitle(requirement.getTitle());
+            requirement.setApprovedDescription(requirement.getDescription());
+        }
+    }
+
+    private void activateScopeChangeEvidence(Requirement requirement) {
+        for (ScopeChange change : scopeChangeRepository
+                .findByResultingRequirementIdAndRequirementReviewStatusIn(
+                        requirement.getId(),
+                        List.of(ApprovalStatus.PENDING, ApprovalStatus.REJECTED))) {
+            change.setRequirementReviewStatus(ApprovalStatus.APPROVED);
+            scopeChangeRepository.save(change);
+            List<Evidence> evidence = evidenceRepository
+                    .findByScopeChangeId(change.getId());
+            evidence.stream()
+                    .filter(item -> requirement.getId().equals(
+                            item.getRequirement() == null
+                                    ? null : item.getRequirement().getId())
+                            && (item.getLifecycleStatus()
+                            == EvidenceLifecycleStatus.PENDING_REQUIREMENT_REVIEW
+                            || item.getLifecycleStatus()
+                            == EvidenceLifecycleStatus.PROPOSAL))
+                    .forEach(item -> {
+                        item.setLifecycleStatus(EvidenceLifecycleStatus.ACTIVE);
+                        relationRepository.save(RequirementRelation.builder()
+                                .project(requirement.getProject())
+                                .sourceNodeId(requirement.getId())
+                                .sourceNodeType("REQUIREMENT")
+                                .targetNodeId(item.getId())
+                                .targetNodeType("EVIDENCE")
+                                .relationType(RelationType.EXTRACTED_FROM)
+                                .reason("Evidence supports the approved requirement state.")
+                                .build());
+                    });
+            evidenceRepository.saveAll(evidence);
+        }
+    }
+
+    private void rejectScopeChangeEvidence(Requirement requirement) {
+        for (ScopeChange change : scopeChangeRepository
+                .findByResultingRequirementIdAndRequirementReviewStatus(
+                        requirement.getId(), ApprovalStatus.PENDING)) {
+            change.setRequirementReviewStatus(ApprovalStatus.REJECTED);
+            scopeChangeRepository.save(change);
+            List<Evidence> evidence = evidenceRepository
+                    .findByScopeChangeId(change.getId());
+            evidence.stream()
+                    .filter(item -> requirement.getId().equals(
+                            item.getRequirement() == null
+                                    ? null : item.getRequirement().getId())
+                            && item.getLifecycleStatus()
+                            == EvidenceLifecycleStatus.PENDING_REQUIREMENT_REVIEW)
+                    .forEach(item -> item.setLifecycleStatus(
+                            EvidenceLifecycleStatus.PROPOSAL));
+            evidenceRepository.saveAll(evidence);
+        }
+    }
+
+    private Project requireProjectForUpdate(UUID projectId) {
+        return projectRepository.findByIdForUpdate(projectId)
                 .orElseThrow(() -> projectNotFound(projectId));
     }
 
@@ -296,6 +388,9 @@ public class ProjectMutationService {
                 .status(requirement.getStatus())
                 .approvalStatus(requirement.getApprovalStatus())
                 .sourceText(requirement.getSourceText())
+                .approvedTitle(requirement.getApprovedTitle())
+                .approvedDescription(requirement.getApprovedDescription())
+                .active(requirement.isActive())
                 .createdAt(requirement.getCreatedAt())
                 .build();
     }

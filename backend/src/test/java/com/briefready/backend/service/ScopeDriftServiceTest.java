@@ -3,6 +3,7 @@ package com.briefready.backend.service;
 import com.briefready.backend.dto.request.AiScopeDriftRequestDTO;
 import com.briefready.backend.dto.response.ScopeChangeResponseDTO;
 import com.briefready.backend.dto.response.ScopeDriftChangeDTO;
+import com.briefready.backend.dto.response.EvidenceDTO;
 import com.briefready.backend.dto.response.ScopeDriftResponseDTO;
 import com.briefready.backend.entity.Project;
 import com.briefready.backend.entity.Requirement;
@@ -58,6 +59,11 @@ class ScopeDriftServiceTest {
                 .affectedRequirementIds(List.of(approvedId.toString()))
                 .impact("HIGH")
                 .reason("The request expands the existing site.")
+                .evidence(List.of(EvidenceDTO.builder()
+                        .text("Add analytics.")
+                        .startOffset(0)
+                        .endOffset(14)
+                        .build()))
                 .build();
         when(aiClient.analyzeScopeDrift(any()))
                 .thenReturn(new ScopeDriftResponseDTO(List.of(aiChange)));
@@ -133,6 +139,61 @@ class ScopeDriftServiceTest {
         assertThrows(InvalidAiResponseException.class,
                 () -> service.analyze(projectId, "Change it."));
         verifyNoInteractions(persistence);
+    }
+
+    @Test
+    void usesLastApprovedContentWhenARequirementHasAPendingDraft() {
+        UUID projectId = UUID.randomUUID();
+        UUID requirementId = UUID.randomUUID();
+        Project project = Project.builder()
+                .id(projectId)
+                .name("Website")
+                .originalRequest("Build a website")
+                .build();
+        Requirement requirement = Requirement.builder()
+                .id(requirementId)
+                .project(project)
+                .title("Unapproved dashboard draft")
+                .description("Not yet accepted.")
+                .approvedTitle("Public website")
+                .approvedDescription("Approved original scope.")
+                .status(RequirementStatus.CONFIRMED)
+                .approvalStatus(ApprovalStatus.PENDING)
+                .active(true)
+                .build();
+        ProjectRepository projects = mock(ProjectRepository.class);
+        RequirementRepository requirements = mock(RequirementRepository.class);
+        AiServiceClient aiClient = mock(AiServiceClient.class);
+        ScopeChangePersistenceService persistence =
+                mock(ScopeChangePersistenceService.class);
+        when(projects.findById(projectId)).thenReturn(Optional.of(project));
+        when(requirements.findByProjectId(projectId))
+                .thenReturn(List.of(requirement));
+        when(aiClient.analyzeScopeDrift(any())).thenReturn(
+                new ScopeDriftResponseDTO(List.of()));
+        when(persistence.persistPendingChanges(
+                eq(projectId), anyString(), anyList(), anyMap()))
+                .thenReturn(List.of());
+        ScopeDriftService service = new ScopeDriftService(
+                projects, requirements, mock(ClarificationRepository.class),
+                mock(DecisionRepository.class), aiClient,
+                new ScopeDriftIntegrityService(), persistence);
+
+        service.analyze(projectId, "No new changes.");
+
+        ArgumentCaptor<AiScopeDriftRequestDTO> request =
+                ArgumentCaptor.forClass(AiScopeDriftRequestDTO.class);
+        verify(aiClient).analyzeScopeDrift(request.capture());
+        @SuppressWarnings("unchecked")
+        List<Map<String, Object>> baseline =
+                (List<Map<String, Object>>) request.getValue()
+                        .getApprovedBrief().get("requirements");
+        assertEquals(1, baseline.size());
+        assertEquals("Public website", baseline.get(0).get("title"));
+        assertEquals("Approved original scope.",
+                baseline.get(0).get("description"));
+        assertEquals(ApprovalStatus.APPROVED,
+                baseline.get(0).get("approvalStatus"));
     }
 
     private Requirement requirement(

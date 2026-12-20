@@ -3,6 +3,8 @@ package com.briefready.backend.dto.response;
 import com.briefready.backend.enums.ScopeChangeReviewStatus;
 import com.briefready.backend.enums.ScopeChangeType;
 import com.briefready.backend.enums.ScopeImpact;
+import com.briefready.backend.enums.ScopeRemovalReviewStatus;
+import com.briefready.backend.enums.ApprovalStatus;
 import lombok.*;
 
 import java.time.LocalDateTime;
@@ -40,7 +42,17 @@ public class ScopeChangeResponseDTO {
 
     private ScopeChangeReviewStatus reviewStatus;
 
+    private UUID resultingRequirementId;
+
+    private ScopeRemovalReviewStatus removalReviewStatus;
+
+    private ApprovalStatus requirementReviewStatus;
+
+    private List<EvidenceResponseDTO> evidence;
+
     private LocalDateTime createdAt;
 
     private LocalDateTime reviewedAt;
+
+    private LocalDateTime removalReviewedAt;
 }

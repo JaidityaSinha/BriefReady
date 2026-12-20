@@ -391,6 +391,73 @@
     text-transform: uppercase;
 }
 
+.brief-evidence--proposal {
+    border-left-color: #b1a1d3;
+    background: #f8f6fc;
+}
+
+.brief-wording-context {
+    padding: 9px 11px;
+    margin-top: 10px;
+    border-left: 2px solid #d5a74e;
+    background: #fffaf0;
+    color: #606979;
+    font-size: 10px;
+    line-height: 1.5;
+}
+
+.brief-scope-change {
+    display: grid;
+    gap: 9px;
+    padding: 14px;
+    margin-top: 12px;
+    border: 1px solid var(--color-border);
+    border-radius: 8px;
+    background: #fff;
+    color: #586173;
+    font-size: 11px;
+    line-height: 1.55;
+}
+
+.brief-scope-change--rejected {
+    border-color: #e2e4e9;
+    background: #fafbfc;
+}
+
+.brief-scope-change__heading {
+    display: grid;
+    gap: 4px;
+}
+
+.brief-scope-change__heading span,
+.brief-scope-change__decision {
+    color: var(--color-muted);
+    font-size: 9px;
+    font-weight: 700;
+    letter-spacing: 0.35px;
+}
+
+.brief-scope-change__heading strong {
+    color: var(--color-text);
+    font-size: 12px;
+}
+
+.brief-scope-change p,
+.brief-scope-change blockquote {
+    margin: 0;
+}
+
+.brief-scope-change blockquote {
+    padding: 8px 10px;
+    border-left: 2px solid #aeb5c5;
+    background: #f7f8fa;
+    white-space: pre-wrap;
+}
+
+.brief-scope-change__source {
+    white-space: pre-wrap;
+}
+
 .brief-action-row {
     justify-content: flex-end;
     flex-wrap: wrap;

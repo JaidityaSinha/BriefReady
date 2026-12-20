@@ -28,10 +28,12 @@ class ProjectReadServiceTest {
             mock(RequirementRelationRepository.class);
     private final BriefVersionRepository versions =
             mock(BriefVersionRepository.class);
+    private final ScopeChangeRepository scopeChanges =
+            mock(ScopeChangeRepository.class);
 
     private final ProjectReadService service = new ProjectReadService(
             projects, requirements, evidence, clarifications, decisions,
-            relations, versions, new ObjectMapper());
+            relations, versions, scopeChanges, new ObjectMapper());
 
     @Test
     void mapsProjectResourcesToDtosAndReturnsPersistedGraph() {
@@ -85,6 +87,8 @@ class ProjectReadServiceTest {
                 .thenReturn(List.of());
         when(decisions.findByProjectId(projectId)).thenReturn(List.of());
         when(relations.findByProjectId(projectId)).thenReturn(List.of(relation));
+        when(scopeChanges.findByProjectIdOrderByCreatedAtDesc(projectId))
+                .thenReturn(List.of());
 
         assertEquals("Build login", service.getProject(projectId).getOriginalRequest());
         assertEquals(ApprovalStatus.PENDING,
@@ -149,6 +153,7 @@ class ProjectReadServiceTest {
                 .thenReturn(Optional.of(version));
 
         var result = service.getBriefVersion(projectId, 1);
+        assertEquals("1.0", result.getVersionLabel());
         assertEquals("Login", result.getSnapshot()
                 .get("projectOverview").asString());
 

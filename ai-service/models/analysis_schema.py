@@ -59,6 +59,7 @@ class ScopeDriftChange(BaseModel):
     affectedRequirementIds: List[str]
     impact: Literal["LOW", "MEDIUM", "HIGH"]
     reason: str
+    evidence: List[Evidence]
 class ScopeDriftResponse(BaseModel):
     model_config = {"extra": "forbid"}
     changes: List[ScopeDriftChange]

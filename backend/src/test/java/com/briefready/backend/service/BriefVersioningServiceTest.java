@@ -60,6 +60,7 @@ class BriefVersioningServiceTest {
                            "basedOn":["%s","%s"]}]}
                         """.formatted(requirementId, UUID.randomUUID()))
                 .build();
+        String previousSnapshot = previous.getSnapshot();
 
         RequirementRepository requirements = mock(RequirementRepository.class);
         EvidenceRepository evidence = mock(EvidenceRepository.class);
@@ -69,8 +70,12 @@ class BriefVersioningServiceTest {
         RequirementRelationRepository relations =
                 mock(RequirementRelationRepository.class);
         BriefVersionRepository versions = mock(BriefVersionRepository.class);
+        ScopeChangeRepository scopeChanges = mock(ScopeChangeRepository.class);
+        ProjectRepository projects = mock(ProjectRepository.class);
         when(versions.findByProjectIdOrderByVersionNumberDesc(projectId))
                 .thenReturn(List.of(previous));
+        when(projects.findByIdForUpdate(projectId))
+                .thenReturn(java.util.Optional.of(project));
         when(versions.save(any(BriefVersion.class)))
                 .thenAnswer(invocation -> invocation.getArgument(0));
         when(requirements.findByProjectId(projectId))
@@ -80,15 +85,21 @@ class BriefVersioningServiceTest {
                 .thenReturn(List.of(clarification));
         when(decisions.findByProjectId(projectId)).thenReturn(List.of(decision));
         when(relations.findByProjectId(projectId)).thenReturn(List.of());
+        when(scopeChanges.findByProjectIdOrderByCreatedAtDesc(projectId))
+                .thenReturn(List.of());
         BriefVersioningService service = new BriefVersioningService(
                 requirements, evidence, clarifications, decisions, relations,
-                versions, new ObjectMapper());
+                versions, scopeChanges, projects, new ObjectMapper());
 
         BriefVersion created = service.createNextVersion(
                 project, "Clarification answered");
 
         assertEquals(2, created.getVersionNumber());
+        assertEquals("1.1", BriefVersioningService.versionLabel(
+                created.getVersionNumber()));
         JsonNode snapshot = new ObjectMapper().readTree(created.getSnapshot());
+        assertEquals("1.1", snapshot.get("versionLabel").asString());
+        assertEquals(previousSnapshot, previous.getSnapshot());
         assertEquals("Login", snapshot.get("projectOverview").asString());
         assertEquals("APPROVED", snapshot.get("requirements").get(0)
                 .get("approvalStatus").asString());

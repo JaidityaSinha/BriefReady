@@ -188,9 +188,22 @@ export async function reviewScopeChange(
     projectId: string,
     changeId: string,
     decision: "accept" | "reject",
+    confirmed = false,
 ): Promise<ScopeChangeResponse> {
     const response = await api.post<ScopeChangeResponse>(
         `/projects/${projectId}/scope-drift/changes/${changeId}/${decision}`,
+        decision === "accept" ? { confirmed } : undefined,
+    );
+    return response.data;
+}
+
+export async function reviewRemovalProposal(
+    projectId: string,
+    changeId: string,
+    decision: "approve" | "reject",
+): Promise<ScopeChangeResponse> {
+    const response = await api.post<ScopeChangeResponse>(
+        `/projects/${projectId}/scope-drift/changes/${changeId}/removal-${decision}`,
     );
     return response.data;
 }

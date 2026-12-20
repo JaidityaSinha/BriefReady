@@ -8,4 +8,8 @@ import java.util.UUID;
 
 public interface EvidenceRepository extends JpaRepository<Evidence, UUID> {
     List<Evidence> findByProjectId(UUID projectId);
+
+    List<Evidence> findByScopeChangeId(UUID scopeChangeId);
+
+    List<Evidence> findByRequirementId(UUID requirementId);
 }

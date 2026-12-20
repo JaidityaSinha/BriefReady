@@ -1,0 +1,57 @@
+package com.briefready.backend.service;
+
+import com.briefready.backend.dto.response.ScopeDriftChangeDTO;
+import com.briefready.backend.dto.response.ScopeDriftResponseDTO;
+import com.briefready.backend.exception.InvalidAiResponseException;
+import org.junit.jupiter.api.Test;
+
+import java.util.List;
+import java.util.Set;
+import java.util.UUID;
+
+import static org.junit.jupiter.api.Assertions.*;
+
+class ScopeDriftIntegrityServiceTest {
+
+    private final ScopeDriftIntegrityService service =
+            new ScopeDriftIntegrityService();
+
+    @Test
+    void acceptsValidNewChangeWithoutRequirementReferences() {
+        ScopeDriftResponseDTO response = new ScopeDriftResponseDTO(List.of(
+                change("SD1", "NEW", List.of())));
+
+        assertDoesNotThrow(() -> service.validate(response, Set.of()));
+    }
+
+    @Test
+    void rejectsUnknownRequirementReferences() {
+        ScopeDriftResponseDTO response = new ScopeDriftResponseDTO(List.of(
+                change("SD1", "MODIFIED", List.of(UUID.randomUUID().toString()))));
+
+        assertThrows(InvalidAiResponseException.class,
+                () -> service.validate(response, Set.of(UUID.randomUUID())));
+    }
+
+    @Test
+    void rejectsNonNewChangeWithoutAffectedRequirement() {
+        ScopeDriftResponseDTO response = new ScopeDriftResponseDTO(List.of(
+                change("SD1", "REMOVED", List.of())));
+
+        assertThrows(InvalidAiResponseException.class,
+                () -> service.validate(response, Set.of()));
+    }
+
+    private ScopeDriftChangeDTO change(
+            String tempId, String type, List<String> requirementIds) {
+        return ScopeDriftChangeDTO.builder()
+                .tempId(tempId)
+                .title("Dashboard")
+                .changeType(type)
+                .description("Add an analytics dashboard.")
+                .affectedRequirementIds(requirementIds)
+                .impact("MEDIUM")
+                .reason("This was not part of the approved scope.")
+                .build();
+    }
+}

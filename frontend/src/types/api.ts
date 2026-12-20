@@ -94,3 +94,34 @@ export interface BriefVersionResponse {
     changeSummary: string | null;
     createdAt: string;
 }
+
+export type ScopeChangeType =
+    | "NEW"
+    | "MODIFIED"
+    | "CONFLICTING"
+    | "REMOVED";
+
+export type ScopeImpact = "LOW" | "MEDIUM" | "HIGH";
+export type ScopeChangeReviewStatus = "PENDING" | "ACCEPTED" | "REJECTED";
+
+export interface ScopeChangeResponse {
+    id: string;
+    projectId: string;
+    changeType: ScopeChangeType;
+    title: string;
+    description: string;
+    affectedRequirementIds: string[];
+    impact: ScopeImpact;
+    originalText: string | null;
+    proposedText: string | null;
+    newClientRequest: string;
+    reason: string;
+    reviewStatus: ScopeChangeReviewStatus;
+    createdAt: string;
+    reviewedAt: string | null;
+}
+
+export interface ScopeDriftAnalysisResponse {
+    projectId: string;
+    changes: ScopeChangeResponse[];
+}

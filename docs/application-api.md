@@ -83,6 +83,25 @@ Decision body:
 
 New decisions begin with approval status `PENDING`; answering a question does not create an artificial decision.
 
+## Scope Drift
+
+| Method | Route | Behavior |
+|---|---|---|
+| POST | `/api/v1/projects/{projectId}/scope-drift/analyze` | Compare a new client request with the approved requirements and persist AI findings as pending scope changes |
+| GET | `/api/v1/projects/{projectId}/scope-drift/changes` | List findings, newest first |
+| POST | `/api/v1/projects/{projectId}/scope-drift/changes/{changeId}/accept` | Record human acceptance of a proposed change |
+| POST | `/api/v1/projects/{projectId}/scope-drift/changes/{changeId}/reject` | Record human rejection of a proposed change |
+
+Analysis body:
+
+```json
+{
+  "newClientRequest": "Add an admin dashboard with analytics."
+}
+```
+
+Only approved requirements, resolved clarifications, and approved decisions are sent to the AI service as the baseline; the original unapproved request is excluded. Returned requirement IDs and change types are validated before persistence. Acceptance/rejection records the review outcome; it does not silently rewrite requirements or create a new brief version. Scope changes remain separate proposals until a user edits the brief.
+
 ## Versioning and errors
 
 Every effective requirement edit, approval change, clarification answer/resolution, or decision creates a new immutable brief version. No-op edits do not create a version. Invalid request bodies return `400`; missing projects/resources return `404`; invalid workflow transitions return `409`.

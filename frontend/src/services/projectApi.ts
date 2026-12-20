@@ -5,6 +5,8 @@ import type {
     EvidenceResponse,
     ProjectGraphResponse,
     ProjectSummary,
+    ScopeChangeResponse,
+    ScopeDriftAnalysisResponse,
 } from "../types/api";
 
 const api = axios.create({
@@ -50,6 +52,37 @@ export async function getProjectVersion(
 ): Promise<BriefVersionResponse> {
     const response = await api.get<BriefVersionResponse>(
         `/projects/${projectId}/versions/${versionNumber}`,
+    );
+    return response.data;
+}
+
+export async function analyzeScopeDrift(
+    projectId: string,
+    newClientRequest: string,
+): Promise<ScopeDriftAnalysisResponse> {
+    const response = await api.post<ScopeDriftAnalysisResponse>(
+        `/projects/${projectId}/scope-drift/analyze`,
+        { newClientRequest },
+    );
+    return response.data;
+}
+
+export async function getProjectScopeChanges(
+    projectId: string,
+): Promise<ScopeChangeResponse[]> {
+    const response = await api.get<ScopeChangeResponse[]>(
+        `/projects/${projectId}/scope-drift/changes`,
+    );
+    return response.data;
+}
+
+export async function reviewScopeChange(
+    projectId: string,
+    changeId: string,
+    decision: "accept" | "reject",
+): Promise<ScopeChangeResponse> {
+    const response = await api.post<ScopeChangeResponse>(
+        `/projects/${projectId}/scope-drift/changes/${changeId}/${decision}`,
     );
     return response.data;
 }

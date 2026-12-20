@@ -49,6 +49,18 @@ public class GlobalExceptionHandler {
                 ));
     }
 
+    @ExceptionHandler(InvalidAiResponseException.class)
+    public ResponseEntity<Map<String, String>> handleInvalidAiResponse(
+            InvalidAiResponseException exception) {
+
+        return ResponseEntity
+                .status(HttpStatus.BAD_GATEWAY)
+                .body(Map.of(
+                        "error", "INVALID_AI_RESPONSE",
+                        "message", "The analysis service returned an invalid response."
+                ));
+    }
+
     @ExceptionHandler(MethodArgumentNotValidException.class)
     public ResponseEntity<Map<String, String>> handleValidationError(
             MethodArgumentNotValidException exception) {

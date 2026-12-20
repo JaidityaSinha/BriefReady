@@ -10,6 +10,7 @@ import AppLayout from "./components/layout/AppLayout";
 import OverviewPage from "./pages/OverviewPage";
 
 const ProvenanceGraphPage = lazy(() => import("./pages/ProvenanceGraphPage"));
+const ScopeDriftPage = lazy(() => import("./pages/ScopeDriftPage"));
 
 function PlaceholderPage({ title }: { title: string }) {
   return (
@@ -40,7 +41,11 @@ function App() {
             />
             <Route
                 path="/scope-drift"
-                element={<PlaceholderPage title="Scope Drift Radar" />}
+                element={
+                    <Suspense fallback={<p role="status">Loading scope review…</p>}>
+                        <ScopeDriftPage />
+                    </Suspense>
+                }
             />
             <Route
                 path="/settings"

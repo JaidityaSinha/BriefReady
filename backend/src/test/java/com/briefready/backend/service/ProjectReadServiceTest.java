@@ -144,6 +144,8 @@ class ProjectReadServiceTest {
                 .id(UUID.randomUUID())
                 .project(Project.builder().id(projectId).build())
                 .versionNumber(1)
+                .majorVersion(1)
+                .minorVersion(0)
                 .snapshot("{\"projectOverview\":\"Login\"}")
                 .changeSummary("Initial")
                 .createdAt(LocalDateTime.now())
@@ -154,6 +156,8 @@ class ProjectReadServiceTest {
 
         var result = service.getBriefVersion(projectId, 1);
         assertEquals("1.0", result.getVersionLabel());
+        assertEquals(1, result.getMajorVersion());
+        assertEquals(0, result.getMinorVersion());
         assertEquals("Login", result.getSnapshot()
                 .get("projectOverview").asString());
 

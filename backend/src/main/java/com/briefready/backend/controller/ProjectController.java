@@ -2,6 +2,7 @@ package com.briefready.backend.controller;
 
 import com.briefready.backend.dto.response.*;
 import com.briefready.backend.service.ProjectDashboardService;
+import com.briefready.backend.service.ProjectDeletionService;
 import com.briefready.backend.service.ProjectReadService;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
@@ -15,12 +16,15 @@ public class ProjectController {
 
     private final ProjectReadService projectReadService;
     private final ProjectDashboardService projectDashboardService;
+    private final ProjectDeletionService projectDeletionService;
 
     public ProjectController(
             ProjectReadService projectReadService,
-            ProjectDashboardService projectDashboardService) {
+            ProjectDashboardService projectDashboardService,
+            ProjectDeletionService projectDeletionService) {
         this.projectReadService = projectReadService;
         this.projectDashboardService = projectDashboardService;
+        this.projectDeletionService = projectDeletionService;
     }
 
     @GetMapping("/dashboard")
@@ -37,6 +41,13 @@ public class ProjectController {
     public ResponseEntity<ProjectResponseDTO> getProject(
             @PathVariable UUID projectId) {
         return ResponseEntity.ok(projectReadService.getProject(projectId));
+    }
+
+    @DeleteMapping("/{projectId}")
+    public ResponseEntity<Void> deleteProject(
+            @PathVariable UUID projectId) {
+        projectDeletionService.deleteProject(projectId);
+        return ResponseEntity.noContent().build();
     }
 
     @GetMapping("/{projectId}/requirements")

@@ -16,6 +16,10 @@ public class BriefVersionSummaryDTO {
 
     private Integer versionNumber;
 
+    private Integer majorVersion;
+
+    private Integer minorVersion;
+
     private String versionLabel;
 
     private String changeSummary;

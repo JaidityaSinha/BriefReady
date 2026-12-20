@@ -7,11 +7,13 @@ import {
     Network,
     Plus,
     Radar,
+    Trash2,
     TriangleAlert,
 } from "lucide-react";
 import { Link } from "react-router-dom";
 import {
     getApiErrorMessage,
+    deleteProject,
     getProjectDashboard,
 } from "../services/projectApi";
 import type { ProjectDashboardItem } from "../types/api";
@@ -51,6 +53,9 @@ function OverviewPage() {
         useState<ProjectDashboardItem[]>(EMPTY_PROJECTS);
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState<string | null>(null);
+    const [deletingProjectId, setDeletingProjectId] = useState<string | null>(
+        null,
+    );
 
     useEffect(() => {
         let active = true;
@@ -85,6 +90,29 @@ function OverviewPage() {
         { label: "Open clarifications", value: totals.clarifications },
         { label: "Scope alerts", value: totals.scopeChanges },
     ];
+
+    async function handleDeleteProject(project: ProjectDashboardItem) {
+        const confirmed = window.confirm(
+            `Delete "${project.name}" and all of its requirements, evidence, decisions, and brief history? This cannot be undone.`,
+        );
+        if (!confirmed) return;
+
+        setError(null);
+        setDeletingProjectId(project.id);
+        try {
+            await deleteProject(project.id);
+            setProjects((current) =>
+                current.filter((item) => item.id !== project.id),
+            );
+        } catch (deleteError: unknown) {
+            setError(getApiErrorMessage(
+                deleteError,
+                "The project could not be deleted. Try again.",
+            ));
+        } finally {
+            setDeletingProjectId(null);
+        }
+    }
 
     return (
         <div className="overview-page">
@@ -190,6 +218,23 @@ function OverviewPage() {
                                 >
                                     <History size={16} />
                                 </Link>
+                                <button
+                                    className="recent-project__delete"
+                                    type="button"
+                                    aria-label={`Delete ${project.name}`}
+                                    title="Delete project"
+                                    disabled={deletingProjectId !== null}
+                                    onClick={() => void handleDeleteProject(project)}
+                                >
+                                    {deletingProjectId === project.id ? (
+                                        <LoaderCircle
+                                            size={16}
+                                            className="overview-spinner"
+                                        />
+                                    ) : (
+                                        <Trash2 size={16} />
+                                    )}
+                                </button>
                             </article>
                         ))}
                     </div>

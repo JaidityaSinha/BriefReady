@@ -47,7 +47,7 @@ class ProjectMutationServiceTest {
         assertEquals(RequirementStatus.INFERRED, result.getStatus());
         assertEquals(ApprovalStatus.PENDING, result.getApprovalStatus());
         assertEquals(RequirementStatus.INFERRED, result.getStatus());
-        verify(versioning).createNextVersion(project,
+        verify(versioning).createNextMajorVersion(project,
                 "Requirement added: New requirement");
     }
 
@@ -83,7 +83,7 @@ class ProjectMutationServiceTest {
         service.approveRequirement(projectId, requirementId);
 
         verify(requirements, times(1)).save(requirement);
-        verify(versioning, times(1)).createNextVersion(
+        verify(versioning, times(1)).createNextMajorVersion(
                 project, "Requirement approved: Login");
     }
 
@@ -123,7 +123,7 @@ class ProjectMutationServiceTest {
         assertEquals(ApprovalStatus.PENDING, result.getApprovalStatus());
         assertEquals("Original", result.getApprovedTitle());
         assertEquals("Original wording.", result.getApprovedDescription());
-        verify(versioning).createNextVersion(
+        verify(versioning).createNextMajorVersion(
                 project, "Requirement updated: Revised");
     }
 
@@ -190,7 +190,7 @@ class ProjectMutationServiceTest {
         assertEquals(EvidenceLifecycleStatus.ACTIVE,
                 proposedEvidence.getLifecycleStatus());
         verify(changes, times(1)).save(change);
-        verify(versioning, times(1)).createNextVersion(
+        verify(versioning, times(1)).createNextMajorVersion(
                 project, "Requirement approved: Revised");
     }
 
@@ -253,7 +253,7 @@ class ProjectMutationServiceTest {
         assertEquals("DECISION", relationCaptor.getValue().getSourceNodeType());
         assertEquals("CLARIFICATION",
                 relationCaptor.getValue().getTargetNodeType());
-        verify(versioning, times(2)).createNextVersion(
+        verify(versioning, times(2)).createNextMajorVersion(
                 eq(project), anyString());
     }
 
@@ -352,7 +352,7 @@ class ProjectMutationServiceTest {
         verify(relations).deleteAll(List.of(relation));
         verify(evidences).deleteAll(List.of(evidence));
         verify(requirements).delete(requirement);
-        verify(versioning).createNextVersion(
+        verify(versioning).createNextMajorVersion(
                 project, "Requirement removed: Remove me");
     }
 

@@ -178,7 +178,7 @@
 
 .recent-project {
     display: grid;
-    grid-template-columns: minmax(220px, 1fr) minmax(230px, 1fr) 36px;
+    grid-template-columns: minmax(220px, 1fr) minmax(230px, 1fr) 32px 32px;
     align-items: center;
     gap: 18px;
     min-height: 69px;
@@ -256,6 +256,27 @@
 .recent-project__history:hover {
     background: #f3f3fb;
     color: var(--color-primary);
+}
+
+.recent-project__delete {
+    display: grid;
+    place-items: center;
+    width: 32px;
+    height: 32px;
+    border: 0;
+    border-radius: 7px;
+    background: transparent;
+    color: var(--color-muted);
+    cursor: pointer;
+}
+
+.recent-project__delete:hover:not(:disabled) {
+    background: #fff1ef;
+    color: #b33a2b;
+}
+
+.recent-project__delete:disabled {
+    cursor: wait;
 }
 
 .module-grid {
@@ -336,7 +357,7 @@
     }
 
     .recent-project {
-        grid-template-columns: minmax(0, 1fr) 32px;
+        grid-template-columns: minmax(0, 1fr) 32px 32px;
         gap: 8px;
     }
 
@@ -347,6 +368,11 @@
 
     .recent-project__history {
         grid-column: 2;
+        grid-row: 1;
+    }
+
+    .recent-project__delete {
+        grid-column: 3;
         grid-row: 1;
     }
 }

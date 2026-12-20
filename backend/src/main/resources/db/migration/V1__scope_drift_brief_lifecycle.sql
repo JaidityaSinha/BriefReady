@@ -1,11 +1,17 @@
--- Forward-only PostgreSQL migration for an existing BriefReady schema.
--- Apply once after confirming the target schema matches the current JPA
--- mappings. This repository has no automatic migration runner.
-
 ALTER TABLE requirements
     ADD COLUMN IF NOT EXISTS approved_title VARCHAR(200),
     ADD COLUMN IF NOT EXISTS approved_description TEXT,
-    ADD COLUMN IF NOT EXISTS active BOOLEAN NOT NULL DEFAULT TRUE;
+    ADD COLUMN IF NOT EXISTS active BOOLEAN;
+
+ALTER TABLE requirements
+    ALTER COLUMN active SET DEFAULT TRUE;
+
+UPDATE requirements
+SET active = TRUE
+WHERE active IS NULL;
+
+ALTER TABLE requirements
+    ALTER COLUMN active SET NOT NULL;
 
 UPDATE requirements
 SET approved_title = title,
@@ -19,22 +25,22 @@ SET approved_title = (
         FROM brief_versions AS version
         CROSS JOIN LATERAL jsonb_array_elements(
             COALESCE(version.snapshot::jsonb -> 'requirements', '[]'::jsonb)
-        ) AS requirement_snapshot
+        ) AS items(requirement_snapshot)
         WHERE version.project_id = target.project_id
-          AND requirement_snapshot ->> 'id' = target.id::text
-          AND requirement_snapshot ->> 'approvalStatus' = 'APPROVED'
+          AND items.requirement_snapshot ->> 'id' = target.id::text
+          AND items.requirement_snapshot ->> 'approvalStatus' = 'APPROVED'
         ORDER BY version.version_number DESC
         LIMIT 1
     ),
     approved_description = (
-        SELECT requirement_snapshot ->> 'description'
+        SELECT items.requirement_snapshot ->> 'description'
         FROM brief_versions AS version
         CROSS JOIN LATERAL jsonb_array_elements(
             COALESCE(version.snapshot::jsonb -> 'requirements', '[]'::jsonb)
-        ) AS requirement_snapshot
+        ) AS items(requirement_snapshot)
         WHERE version.project_id = target.project_id
-          AND requirement_snapshot ->> 'id' = target.id::text
-          AND requirement_snapshot ->> 'approvalStatus' = 'APPROVED'
+          AND items.requirement_snapshot ->> 'id' = target.id::text
+          AND items.requirement_snapshot ->> 'approvalStatus' = 'APPROVED'
         ORDER BY version.version_number DESC
         LIMIT 1
     )
@@ -44,10 +50,10 @@ WHERE target.approved_title IS NULL
       FROM brief_versions AS version
       CROSS JOIN LATERAL jsonb_array_elements(
           COALESCE(version.snapshot::jsonb -> 'requirements', '[]'::jsonb)
-      ) AS requirement_snapshot
+      ) AS items(requirement_snapshot)
       WHERE version.project_id = target.project_id
-        AND requirement_snapshot ->> 'id' = target.id::text
-        AND requirement_snapshot ->> 'approvalStatus' = 'APPROVED'
+        AND items.requirement_snapshot ->> 'id' = target.id::text
+        AND items.requirement_snapshot ->> 'approvalStatus' = 'APPROVED'
   );
 
 ALTER TABLE scope_changes
@@ -58,8 +64,17 @@ ALTER TABLE scope_changes
 
 ALTER TABLE evidence
     ADD COLUMN IF NOT EXISTS scope_change_id UUID,
-    ADD COLUMN IF NOT EXISTS lifecycle_status VARCHAR(40)
-        NOT NULL DEFAULT 'ACTIVE';
+    ADD COLUMN IF NOT EXISTS lifecycle_status VARCHAR(40);
+
+ALTER TABLE evidence
+    ALTER COLUMN lifecycle_status SET DEFAULT 'ACTIVE';
+
+UPDATE evidence
+SET lifecycle_status = 'ACTIVE'
+WHERE lifecycle_status IS NULL;
+
+ALTER TABLE evidence
+    ALTER COLUMN lifecycle_status SET NOT NULL;
 
 DO $$
 BEGIN

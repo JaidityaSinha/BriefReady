@@ -44,6 +44,7 @@ public class ScopeChangePersistenceService {
             BriefVersioningService briefVersioningService,
             EvidenceValidationService evidenceValidationService,
             ObjectMapper objectMapper) {
+
         this.projectRepository = projectRepository;
         this.scopeChangeRepository = scopeChangeRepository;
         this.requirementRepository = requirementRepository;
@@ -63,75 +64,119 @@ public class ScopeChangePersistenceService {
 
         Project project = projectRepository.findById(projectId)
                 .orElseThrow(() -> new ResourceNotFoundException(
-                        "Project " + projectId + " was not found"));
+                        "Project " + projectId + " was not found"
+                ));
+
         for (ScopeDriftChangeDTO aiChange : aiChanges) {
             validateEvidence(newClientRequest, aiChange.getEvidence());
         }
 
         List<ScopeChangeResponseDTO> responses = new ArrayList<>();
+
         for (ScopeDriftChangeDTO aiChange : aiChanges) {
-            List<UUID> affectedIds = aiChange.getAffectedRequirementIds().stream()
+
+            List<UUID> affectedIds = aiChange
+                    .getAffectedRequirementIds()
+                    .stream()
                     .map(UUID::fromString)
                     .toList();
+
             String originalText = affectedIds.stream()
                     .map(approvedRequirements::get)
-                    .map(requirement -> approvedTitle(requirement)
-                            + (approvedDescription(requirement) == null
-                            || approvedDescription(requirement).isBlank()
-                            ? "" : "\n" + approvedDescription(requirement)))
+                    .map(requirement ->
+                            approvedTitle(requirement)
+                                    + (
+                                    approvedDescription(requirement) == null
+                                            || approvedDescription(requirement).isBlank()
+                                            ? ""
+                                            : "\n" + approvedDescription(requirement)
+                            )
+                    )
                     .collect(Collectors.joining("\n\n"));
+
             ScopeChangeType changeType =
                     ScopeChangeType.valueOf(aiChange.getChangeType());
-            String proposedText = changeType == ScopeChangeType.REMOVED
-                    ? null
-                    : aiChange.getTitle() + "\n" + aiChange.getDescription();
 
-            ScopeChange change = scopeChangeRepository.save(ScopeChange.builder()
-                    .project(project)
-                    .changeType(changeType)
-                    .title(aiChange.getTitle())
-                    .description(aiChange.getDescription())
-                    .affectedRequirementIds(serializeAffectedIds(affectedIds))
-                    .impact(ScopeImpact.valueOf(aiChange.getImpact()))
-                    .originalText(originalText.isBlank() ? null : originalText)
-                    .proposedText(proposedText)
-                    .newClientRequest(newClientRequest)
-                    .reason(aiChange.getReason())
-                    .reviewStatus(ScopeChangeReviewStatus.PENDING)
-                    .build());
+            String proposedText =
+                    changeType == ScopeChangeType.REMOVED
+                            ? null
+                            : aiChange.getTitle()
+                            + "\n" + aiChange.getDescription();
+
+            ScopeChange change = scopeChangeRepository.save(
+                    ScopeChange.builder()
+                            .project(project)
+                            .changeType(changeType)
+                            .title(aiChange.getTitle())
+                            .description(aiChange.getDescription())
+                            .affectedRequirementIds(
+                                    serializeAffectedIds(affectedIds)
+                            )
+                            .impact(
+                                    ScopeImpact.valueOf(aiChange.getImpact())
+                            )
+                            .originalText(
+                                    originalText.isBlank()
+                                            ? null : originalText
+                            )
+                            .proposedText(proposedText)
+                            .newClientRequest(newClientRequest)
+                            .reason(aiChange.getReason())
+                            .reviewStatus(ScopeChangeReviewStatus.PENDING)
+                            .build()
+            );
 
             for (UUID affectedId : affectedIds) {
-                addChangeRequirementRelation(change, approvedRequirements.get(affectedId));
+                addChangeRequirementRelation(
+                        change,
+                        approvedRequirements.get(affectedId)
+                );
             }
+
             for (EvidenceDTO item : aiChange.getEvidence()) {
-                Evidence evidence = evidenceRepository.save(Evidence.builder()
-                        .project(project)
-                        .scopeChange(change)
-                        .sourceText(item.getText())
-                        .startOffset(item.getStartOffset())
-                        .endOffset(item.getEndOffset())
-                        .lifecycleStatus(EvidenceLifecycleStatus.PROPOSAL)
-                        .build());
-                relationRepository.save(RequirementRelation.builder()
-                        .project(project)
-                        .sourceNodeId(evidence.getId())
-                        .sourceNodeType("EVIDENCE")
-                        .targetNodeId(change.getId())
-                        .targetNodeType("SCOPE_CHANGE")
-                        .relationType(RelationType.EXTRACTED_FROM)
-                        .reason("Evidence is quoted from this subsequent client request.")
-                        .build());
+
+                Evidence evidence = evidenceRepository.save(
+                        Evidence.builder()
+                                .project(project)
+                                .scopeChange(change)
+                                .sourceText(item.getText())
+                                .startOffset(item.getStartOffset())
+                                .endOffset(item.getEndOffset())
+                                .lifecycleStatus(
+                                        EvidenceLifecycleStatus.PROPOSAL
+                                )
+                                .build()
+                );
+
+                relationRepository.save(
+                        RequirementRelation.builder()
+                                .project(project)
+                                .sourceNodeId(evidence.getId())
+                                .sourceNodeType("EVIDENCE")
+                                .targetNodeId(change.getId())
+                                .targetNodeType("SCOPE_CHANGE")
+                                .relationType(RelationType.EXTRACTED_FROM)
+                                .reason(
+                                        "Evidence is quoted from this subsequent client request."
+                                )
+                                .build()
+                );
             }
+
             responses.add(toResponse(change));
         }
+
         return responses;
     }
 
     @Transactional(readOnly = true)
     public List<ScopeChangeResponseDTO> getProjectChanges(UUID projectId) {
+
         ensureProjectExists(projectId);
+
         return scopeChangeRepository
-                .findByProjectIdOrderByCreatedAtDesc(projectId).stream()
+                .findByProjectIdOrderByCreatedAtDesc(projectId)
+                .stream()
                 .map(this::toResponse)
                 .toList();
     }
@@ -141,72 +186,124 @@ public class ScopeChangePersistenceService {
             UUID projectId, UUID changeId, boolean confirmed) {
 
         lockProject(projectId);
-        ScopeChange change = requireChangeForUpdate(projectId, changeId);
+
+        ScopeChange change = requireChangeForUpdate(
+                projectId, changeId
+        );
+
         if (change.getReviewStatus() == ScopeChangeReviewStatus.ACCEPTED) {
             return toResponse(change);
         }
+
         if (change.getReviewStatus() != ScopeChangeReviewStatus.PENDING) {
             throw new ResourceConflictException(
-                    "A rejected scope change cannot be incorporated");
+                    "A rejected scope change cannot be incorporated"
+            );
         }
-        if (change.getChangeType() == ScopeChangeType.CONFLICTING && !confirmed) {
+
+        if (change.getChangeType() == ScopeChangeType.CONFLICTING
+                && !confirmed) {
+
             throw new ResourceConflictException(
-                    "Explicit confirmation is required to incorporate a conflicting change");
+                    "Explicit confirmation is required to incorporate a conflicting change"
+            );
         }
 
         List<UUID> affectedIds = readAffectedIds(
-                change.getAffectedRequirementIds());
+                change.getAffectedRequirementIds()
+        );
+
         Requirement resultingRequirement = null;
+
         if (change.getChangeType() == ScopeChangeType.NEW) {
+
             Project project = change.getProject();
-            resultingRequirement = requirementRepository.save(Requirement.builder()
-                    .project(project)
-                    .title(change.getTitle().trim())
-                    .description(change.getDescription())
-                    .status(RequirementStatus.INFERRED)
-                    .approvalStatus(ApprovalStatus.PENDING)
-                    .active(true)
-                    .build());
+
+            resultingRequirement = requirementRepository.save(
+                    Requirement.builder()
+                            .project(project)
+                            .title(change.getTitle().trim())
+                            .description(change.getDescription())
+                            .status(RequirementStatus.INFERRED)
+                            .approvalStatus(ApprovalStatus.PENDING)
+                            .active(true)
+                            .build()
+            );
+
             change.setRequirementReviewStatus(ApprovalStatus.PENDING);
+
             attachPendingEvidence(change, resultingRequirement);
+
         } else {
+
             if (affectedIds.size() != 1) {
                 throw new ResourceConflictException(
-                        "This scope change does not identify exactly one requirement");
+                        "This scope change does not identify exactly one requirement"
+                );
             }
+
             UUID requirementId = affectedIds.get(0);
+
             resultingRequirement = requirementRepository
-                    .findByIdAndProjectIdForUpdate(requirementId, projectId)
+                    .findByIdAndProjectIdForUpdate(
+                            requirementId, projectId
+                    )
                     .orElseThrow(() -> new ResourceNotFoundException(
                             "Affected requirement " + requirementId
-                                    + " was not found"));
+                                    + " was not found"
+                    ));
+
             if (!resultingRequirement.isActive()
-                    || (resultingRequirement.getApprovalStatus()
-                    != ApprovalStatus.APPROVED
-                    && !(resultingRequirement.getApprovalStatus()
-                    == ApprovalStatus.REJECTED
-                    && resultingRequirement.getApprovedTitle() != null))) {
+                    || (
+                    resultingRequirement.getApprovalStatus()
+                            != ApprovalStatus.APPROVED
+                            && !(
+                            resultingRequirement.getApprovalStatus()
+                                    == ApprovalStatus.REJECTED
+                                    && resultingRequirement.getApprovedTitle()
+                                    != null
+                    )
+            )) {
+
                 throw new ResourceConflictException(
-                        "The affected requirement is no longer approved and active");
+                        "The affected requirement is no longer approved and active"
+                );
             }
+
             String approvedText = approvedTitle(resultingRequirement)
-                    + (approvedDescription(resultingRequirement) == null
-                    || approvedDescription(resultingRequirement).isBlank()
-                    ? "" : "\n" + approvedDescription(resultingRequirement));
+                    + (
+                    approvedDescription(resultingRequirement) == null
+                            || approvedDescription(resultingRequirement).isBlank()
+                            ? ""
+                            : "\n" + approvedDescription(resultingRequirement)
+            );
+
             if (!approvedText.equals(change.getOriginalText())) {
                 throw new ResourceConflictException(
-                        "The affected requirement changed after this proposal was analyzed");
+                        "The affected requirement changed after this proposal was analyzed"
+                );
             }
+
             preserveApprovedContent(resultingRequirement);
+
             if (change.getChangeType() != ScopeChangeType.REMOVED) {
+
                 resultingRequirement.setTitle(change.getTitle().trim());
                 resultingRequirement.setDescription(change.getDescription());
                 resultingRequirement.setApprovalStatus(ApprovalStatus.PENDING);
+
                 requirementRepository.save(resultingRequirement);
+
                 change.setRequirementReviewStatus(ApprovalStatus.PENDING);
+
                 attachPendingEvidence(change, resultingRequirement);
+
             } else {
-                change.setRemovalReviewStatus(ScopeRemovalReviewStatus.PENDING);
+
+                change.setRemovalReviewStatus(
+                        ScopeRemovalReviewStatus.PENDING
+                );
+
                 requirementRepository.save(resultingRequirement);
             }
         }
@@ -214,197 +311,291 @@ public class ScopeChangePersistenceService {
         change.setResultingRequirement(resultingRequirement);
         change.setReviewStatus(ScopeChangeReviewStatus.ACCEPTED);
         change.setReviewedAt(LocalDateTime.now());
+
         scopeChangeRepository.save(change);
+
         if (change.getChangeType() == ScopeChangeType.NEW) {
             addChangeRequirementRelation(change, resultingRequirement);
         }
-        briefVersioningService.createNextVersion(
+
+        briefVersioningService.createNextMinorVersion(
                 change.getProject(),
-                "Scope change incorporated: " + change.getTitle());
+                "Scope change incorporated: " + change.getTitle()
+        );
+
         return toResponse(change);
     }
 
     @Transactional
-    public ScopeChangeResponseDTO rejectChange(UUID projectId, UUID changeId) {
+    public ScopeChangeResponseDTO rejectChange(
+            UUID projectId, UUID changeId) {
+
         lockProject(projectId);
-        ScopeChange change = requireChangeForUpdate(projectId, changeId);
+
+        ScopeChange change = requireChangeForUpdate(
+                projectId, changeId
+        );
+
         if (change.getReviewStatus() == ScopeChangeReviewStatus.REJECTED) {
             return toResponse(change);
         }
+
         if (change.getReviewStatus() != ScopeChangeReviewStatus.PENDING) {
             throw new ResourceConflictException(
-                    "An incorporated scope change cannot be rejected as a proposal");
+                    "An incorporated scope change cannot be rejected as a proposal"
+            );
         }
+
         change.setReviewStatus(ScopeChangeReviewStatus.REJECTED);
         change.setReviewedAt(LocalDateTime.now());
+
         scopeChangeRepository.save(change);
-        briefVersioningService.createNextVersion(
+
+        briefVersioningService.createNextMinorVersion(
                 change.getProject(),
-                "Scope change rejected: " + change.getTitle());
+                "Scope change rejected: " + change.getTitle()
+        );
+
         return toResponse(change);
     }
 
     @Transactional
     public ScopeChangeResponseDTO reviewRemovalProposal(
-            UUID projectId, UUID changeId, ScopeRemovalReviewStatus decision) {
+            UUID projectId,
+            UUID changeId,
+            ScopeRemovalReviewStatus decision) {
+
         lockProject(projectId);
-        ScopeChange change = requireChangeForUpdate(projectId, changeId);
+
+        ScopeChange change = requireChangeForUpdate(
+                projectId, changeId
+        );
+
         if (change.getChangeType() != ScopeChangeType.REMOVED
                 || change.getReviewStatus() != ScopeChangeReviewStatus.ACCEPTED
                 || change.getResultingRequirement() == null) {
+
             throw new ResourceConflictException(
-                    "This is not an incorporated removal proposal");
+                    "This is not an incorporated removal proposal"
+            );
         }
+
         if (change.getRemovalReviewStatus() == decision) {
             return toResponse(change);
         }
-        if (change.getRemovalReviewStatus() != ScopeRemovalReviewStatus.PENDING) {
+
+        if (change.getRemovalReviewStatus()
+                != ScopeRemovalReviewStatus.PENDING) {
+
             throw new ResourceConflictException(
-                    "The removal proposal has already received a different decision");
+                    "The removal proposal has already received a different decision"
+            );
         }
 
         Requirement requirement = requirementRepository
                 .findByIdAndProjectIdForUpdate(
-                        change.getResultingRequirement().getId(), projectId)
+                        change.getResultingRequirement().getId(),
+                        projectId
+                )
                 .orElseThrow(() -> new ResourceNotFoundException(
-                        "Affected requirement was not found"));
+                        "Affected requirement was not found"
+                ));
+
         if (decision == ScopeRemovalReviewStatus.APPROVED) {
             requirement.setActive(false);
             requirementRepository.save(requirement);
         }
+
         change.setRemovalReviewStatus(decision);
         change.setRemovalReviewedAt(LocalDateTime.now());
+
         scopeChangeRepository.save(change);
-        briefVersioningService.createNextVersion(
+
+        briefVersioningService.createNextMinorVersion(
                 change.getProject(),
                 "Removal proposal " + decision.name().toLowerCase()
-                        + ": " + requirement.getTitle());
+                        + ": " + requirement.getTitle()
+        );
+
         return toResponse(change);
     }
 
     @Transactional(readOnly = true)
-    public ScopeChangeResponseDTO getChange(UUID projectId, UUID changeId) {
-        return toResponse(scopeChangeRepository.findByIdAndProjectId(changeId, projectId)
-                .orElseThrow(() -> new ResourceNotFoundException(
-                        "Scope change " + changeId + " was not found")));
+    public ScopeChangeResponseDTO getChange(
+            UUID projectId, UUID changeId) {
+
+        return toResponse(
+                scopeChangeRepository
+                        .findByIdAndProjectId(changeId, projectId)
+                        .orElseThrow(() -> new ResourceNotFoundException(
+                                "Scope change " + changeId + " was not found"
+                        ))
+        );
     }
 
     private void attachPendingEvidence(
             ScopeChange change, Requirement requirement) {
-        List<Evidence> evidence = evidenceRepository
-                .findByScopeChangeId(change.getId());
+
+        List<Evidence> evidence =
+                evidenceRepository.findByScopeChangeId(change.getId());
+
         for (Evidence item : evidence) {
             item.setRequirement(requirement);
             item.setLifecycleStatus(
-                    EvidenceLifecycleStatus.PENDING_REQUIREMENT_REVIEW);
+                    EvidenceLifecycleStatus.PENDING_REQUIREMENT_REVIEW
+            );
+
             evidenceRepository.save(item);
         }
     }
 
     private void addChangeRequirementRelation(
             ScopeChange change, Requirement requirement) {
-        relationRepository.save(RequirementRelation.builder()
-                .project(change.getProject())
-                .sourceNodeId(change.getId())
-                .sourceNodeType("SCOPE_CHANGE")
-                .targetNodeId(requirement.getId())
-                .targetNodeType("REQUIREMENT")
-                .relationType(change.getChangeType() == ScopeChangeType.NEW
-                        ? RelationType.DERIVED_FROM : RelationType.SUPERSEDES)
-                .reason("This requirement state was incorporated from the scope proposal.")
-                .build());
+
+        relationRepository.save(
+                RequirementRelation.builder()
+                        .project(change.getProject())
+                        .sourceNodeId(change.getId())
+                        .sourceNodeType("SCOPE_CHANGE")
+                        .targetNodeId(requirement.getId())
+                        .targetNodeType("REQUIREMENT")
+                        .relationType(
+                                change.getChangeType() == ScopeChangeType.NEW
+                                        ? RelationType.DERIVED_FROM
+                                        : RelationType.SUPERSEDES
+                        )
+                        .reason(
+                                "This requirement state was incorporated from the scope proposal."
+                        )
+                        .build()
+        );
     }
 
-    private ScopeChange requireChangeForUpdate(UUID projectId, UUID changeId) {
+    private ScopeChange requireChangeForUpdate(
+            UUID projectId, UUID changeId) {
+
         return scopeChangeRepository
                 .findByIdAndProjectIdForUpdate(changeId, projectId)
                 .orElseThrow(() -> new ResourceNotFoundException(
-                        "Scope change " + changeId + " was not found"));
+                        "Scope change " + changeId + " was not found"
+                ));
     }
 
     private void lockProject(UUID projectId) {
+
         projectRepository.findByIdForUpdate(projectId)
                 .orElseThrow(() -> new ResourceNotFoundException(
-                        "Project " + projectId + " was not found"));
+                        "Project " + projectId + " was not found"
+                ));
     }
 
     private void preserveApprovedContent(Requirement requirement) {
+
         if (requirement.getApprovedTitle() == null) {
             requirement.setApprovedTitle(requirement.getTitle());
-            requirement.setApprovedDescription(requirement.getDescription());
+            requirement.setApprovedDescription(
+                    requirement.getDescription()
+            );
         }
     }
 
     private String approvedTitle(Requirement requirement) {
+
         return requirement.getApprovedTitle() == null
-                ? requirement.getTitle() : requirement.getApprovedTitle();
+                ? requirement.getTitle()
+                : requirement.getApprovedTitle();
     }
 
     private String approvedDescription(Requirement requirement) {
+
         return requirement.getApprovedTitle() == null
                 ? requirement.getDescription()
                 : requirement.getApprovedDescription();
     }
 
-    private void validateEvidence(String newClientRequest, List<EvidenceDTO> evidence) {
+    private void validateEvidence(
+            String newClientRequest, List<EvidenceDTO> evidence) {
+
         if (evidence == null || evidence.isEmpty()
-                || evidence.stream().anyMatch(item ->
-                !evidenceValidationService.isValid(newClientRequest, item))) {
+                || evidence.stream().anyMatch(
+                item -> !evidenceValidationService
+                        .isValid(newClientRequest, item)
+        )) {
+
             throw new InvalidAiResponseException(
-                    "AI returned invalid scope-change evidence");
+                    "AI returned invalid scope-change evidence"
+            );
         }
     }
 
     private void ensureProjectExists(UUID projectId) {
+
         if (!projectRepository.existsById(projectId)) {
             throw new ResourceNotFoundException(
-                    "Project " + projectId + " was not found");
+                    "Project " + projectId + " was not found"
+            );
         }
     }
 
     private String serializeAffectedIds(List<UUID> affectedIds) {
+
         try {
             return objectMapper.writeValueAsString(affectedIds);
         } catch (JacksonException exception) {
             throw new IllegalStateException(
-                    "Could not serialize affected scope requirement IDs", exception);
+                    "Could not serialize affected scope requirement IDs",
+                    exception
+            );
         }
     }
 
     private ScopeChangeResponseDTO toResponse(ScopeChange change) {
-        List<EvidenceResponseDTO> evidence = evidenceRepository
-                .findByScopeChangeId(change.getId()).stream()
-                .map(item -> EvidenceResponseDTO.builder()
-                        .id(item.getId())
-                        .projectId(item.getProject().getId())
-                        .requirementId(item.getRequirement() == null
-                                ? null : item.getRequirement().getId())
-                        .scopeChangeId(change.getId())
-                        .lifecycleStatus(item.getLifecycleStatus())
-                        .sourceText(item.getSourceText())
-                        .startOffset(item.getStartOffset())
-                        .endOffset(item.getEndOffset())
-                        .createdAt(item.getCreatedAt())
-                        .build())
-                .toList();
+
+        List<EvidenceResponseDTO> evidence =
+                evidenceRepository.findByScopeChangeId(change.getId())
+                        .stream()
+                        .map(item -> EvidenceResponseDTO.builder()
+                                .id(item.getId())
+                                .projectId(item.getProject().getId())
+                                .requirementId(
+                                        item.getRequirement() == null
+                                                ? null
+                                                : item.getRequirement().getId()
+                                )
+                                .scopeChangeId(change.getId())
+                                .lifecycleStatus(item.getLifecycleStatus())
+                                .sourceText(item.getSourceText())
+                                .startOffset(item.getStartOffset())
+                                .endOffset(item.getEndOffset())
+                                .createdAt(item.getCreatedAt())
+                                .build()
+                        )
+                        .toList();
+
         return ScopeChangeResponseDTO.builder()
                 .id(change.getId())
                 .projectId(change.getProject().getId())
                 .changeType(change.getChangeType())
                 .title(change.getTitle())
                 .description(change.getDescription())
-                .affectedRequirementIds(readAffectedIds(
-                        change.getAffectedRequirementIds()))
+                .affectedRequirementIds(
+                        readAffectedIds(change.getAffectedRequirementIds())
+                )
                 .impact(change.getImpact())
                 .originalText(change.getOriginalText())
                 .proposedText(change.getProposedText())
                 .newClientRequest(change.getNewClientRequest())
                 .reason(change.getReason())
                 .reviewStatus(change.getReviewStatus())
-                .resultingRequirementId(change.getResultingRequirement() == null
-                        ? null : change.getResultingRequirement().getId())
+                .resultingRequirementId(
+                        change.getResultingRequirement() == null
+                                ? null
+                                : change.getResultingRequirement().getId()
+                )
                 .removalReviewStatus(change.getRemovalReviewStatus())
-                .requirementReviewStatus(change.getRequirementReviewStatus())
+                .requirementReviewStatus(
+                        change.getRequirementReviewStatus()
+                )
                 .evidence(evidence)
                 .createdAt(change.getCreatedAt())
                 .reviewedAt(change.getReviewedAt())
@@ -413,16 +604,23 @@ public class ScopeChangePersistenceService {
     }
 
     private List<UUID> readAffectedIds(String serializedIds) {
+
         try {
             JsonNode ids = objectMapper.readTree(serializedIds);
+
             List<UUID> result = new ArrayList<>();
+
             for (JsonNode id : ids) {
                 result.add(UUID.fromString(id.asString()));
             }
+
             return result;
+
         } catch (JacksonException | IllegalArgumentException exception) {
             throw new IllegalStateException(
-                    "Stored scope change contains invalid requirement IDs", exception);
+                    "Stored scope change contains invalid requirement IDs",
+                    exception
+            );
         }
     }
 }

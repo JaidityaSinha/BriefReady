@@ -14,6 +14,7 @@ import {
     answerClarification,
     createAnalysis,
     createRequirement,
+    deleteProject,
     deleteRequirement,
     getApiErrorMessage,
     getProject,
@@ -86,6 +87,7 @@ function ProjectBriefPage() {
     const [dataLoading, setDataLoading] = useState(true);
     const [requestText, setRequestText] = useState("");
     const [analyzing, setAnalyzing] = useState(false);
+    const [deletingProject, setDeletingProject] = useState(false);
     const [savingId, setSavingId] = useState<string | null>(null);
     const [error, setError] = useState<string | null>(null);
     const [notice, setNotice] = useState<string | null>(null);
@@ -177,6 +179,44 @@ function ProjectBriefPage() {
             setSearchParams({ projectId: nextProjectId });
         } else {
             setSearchParams({});
+        }
+    }
+
+    async function removeCurrentProject() {
+        const projectName = data?.project.name
+            ?? projects.find((project) => project.id === projectId)?.name;
+        if (!projectId || !projectName) return;
+
+        const confirmed = window.confirm(
+            `Delete "${projectName}" and all of its requirements, evidence, decisions, and brief history? This cannot be undone.`,
+        );
+        if (!confirmed) return;
+
+        setDeletingProject(true);
+        setError(null);
+        try {
+            await deleteProject(projectId);
+            const remainingProjects = projects.filter(
+                (project) => project.id !== projectId,
+            );
+            setProjects(remainingProjects);
+            setData(null);
+            setNotice("Project and its analysis were deleted.");
+
+            if (remainingProjects[0]) {
+                setDataLoading(true);
+                setSearchParams({ projectId: remainingProjects[0].id });
+            } else {
+                setDataLoading(false);
+                setSearchParams({});
+            }
+        } catch (deleteError: unknown) {
+            setError(getApiErrorMessage(
+                deleteError,
+                "The project could not be deleted. Try again.",
+            ));
+        } finally {
+            setDeletingProject(false);
         }
     }
 
@@ -572,6 +612,24 @@ function ProjectBriefPage() {
                         >
                             Brief history
                         </Link>
+                    )}
+                    {projectId && data && (
+                        <button
+                            className="brief-button brief-button--danger"
+                            type="button"
+                            disabled={deletingProject}
+                            onClick={() => void removeCurrentProject()}
+                        >
+                            {deletingProject ? (
+                                <LoaderCircle
+                                    size={14}
+                                    className="brief-spinner"
+                                />
+                            ) : (
+                                <Trash2 size={14} />
+                            )}
+                            Delete project
+                        </button>
                     )}
                 </div>
             </header>

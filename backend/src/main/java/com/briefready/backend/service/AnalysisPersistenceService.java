@@ -25,6 +25,8 @@ import tools.jackson.databind.ObjectMapper;
 import java.util.*;
 import java.util.stream.Collectors;
 
+import static com.briefready.backend.service.BriefVersioningService.versionLabel;
+
 @Service
 public class AnalysisPersistenceService {
 
@@ -310,7 +312,11 @@ public class AnalysisPersistenceService {
         Map<String, Object> snapshot = new LinkedHashMap<>();
         snapshot.put("projectId", project.getId());
         snapshot.put("versionNumber", 1);
-        snapshot.put("versionLabel", BriefVersioningService.versionLabel(1));
+        int majorVersion = 1;
+        int minorVersion = 0;
+        snapshot.put("majorVersion", majorVersion);
+        snapshot.put("minorVersion", minorVersion);
+        snapshot.put("versionLabel", versionLabel(majorVersion, minorVersion));
         snapshot.put("projectName", project.getName());
         snapshot.put("originalRequest", project.getOriginalRequest());
         snapshot.put("projectOverview", analysisResponse.getProjectOverview());
@@ -394,6 +400,8 @@ public class AnalysisPersistenceService {
         briefVersionRepository.save(BriefVersion.builder()
                 .project(project)
                 .versionNumber(1)
+                .majorVersion(majorVersion)
+                .minorVersion(minorVersion)
                 .snapshot(serializedSnapshot)
                 .changeSummary("Initial brief created from client request")
                 .build());

@@ -44,6 +44,10 @@ export async function getProject(
     return response.data;
 }
 
+export async function deleteProject(projectId: string): Promise<void> {
+    await api.delete(`/projects/${projectId}`);
+}
+
 export async function getProjectRequirements(
     projectId: string,
 ): Promise<RequirementResponse[]> {
@@ -208,12 +212,15 @@ export async function reviewRemovalProposal(
     return response.data;
 }
 
-export function getApiErrorMessage(error: unknown): string {
+export function getApiErrorMessage(
+    error: unknown,
+    fallbackMessage = "The project data could not be loaded. Check the backend connection and try again.",
+): string {
     if (axios.isAxiosError<{ message?: string }>(error)) {
         return error.response?.data?.message
-            ?? "The project data could not be loaded. Check the backend connection and try again.";
+            ?? fallbackMessage;
     }
     return error instanceof Error
         ? error.message
-        : "An unexpected error occurred.";
+        : fallbackMessage;
 }

@@ -14,16 +14,15 @@ import java.util.UUID;
 public class BriefVersionResponseDTO {
 
     private UUID id;
-
     private UUID projectId;
 
     private Integer versionNumber;
 
+    private Integer majorVersion;
+    private Integer minorVersion;
+
     private String versionLabel;
-
     private JsonNode snapshot;
-
     private String changeSummary;
-
     private LocalDateTime createdAt;
 }

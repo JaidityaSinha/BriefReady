@@ -36,6 +36,7 @@ public class ProjectReadService {
             BriefVersionRepository briefVersionRepository,
             ScopeChangeRepository scopeChangeRepository,
             ObjectMapper objectMapper) {
+
         this.projectRepository = projectRepository;
         this.requirementRepository = requirementRepository;
         this.evidenceRepository = evidenceRepository;
@@ -63,6 +64,7 @@ public class ProjectReadService {
     @Transactional(readOnly = true)
     public ProjectResponseDTO getProject(UUID projectId) {
         Project project = requireProject(projectId);
+
         return ProjectResponseDTO.builder()
                 .id(project.getId())
                 .name(project.getName())
@@ -75,6 +77,7 @@ public class ProjectReadService {
     @Transactional(readOnly = true)
     public List<RequirementResponseDTO> getRequirements(UUID projectId) {
         requireProjectExists(projectId);
+
         return requirementRepository.findByProjectId(projectId).stream()
                 .map(requirement -> RequirementResponseDTO.builder()
                         .id(requirement.getId())
@@ -95,6 +98,7 @@ public class ProjectReadService {
     @Transactional(readOnly = true)
     public List<EvidenceResponseDTO> getEvidence(UUID projectId) {
         requireProjectExists(projectId);
+
         return evidenceRepository.findByProjectId(projectId).stream()
                 .map(evidence -> EvidenceResponseDTO.builder()
                         .id(evidence.getId())
@@ -115,6 +119,7 @@ public class ProjectReadService {
     @Transactional(readOnly = true)
     public List<ClarificationResponseDTO> getClarifications(UUID projectId) {
         requireProjectExists(projectId);
+
         return clarificationRepository.findByProjectId(projectId).stream()
                 .map(clarification -> ClarificationResponseDTO.builder()
                         .id(clarification.getId())
@@ -133,6 +138,7 @@ public class ProjectReadService {
     @Transactional(readOnly = true)
     public ProjectGraphResponseDTO getGraph(UUID projectId) {
         Project project = requireProject(projectId);
+
         List<GraphNodeResponseDTO> nodes = new ArrayList<>();
         Map<UUID, String> nodeTypes = new HashMap<>();
 
@@ -150,7 +156,9 @@ public class ProjectReadService {
                                 "sourceText", requirement.getSourceText(),
                                 "createdAt", requirement.getCreatedAt())));
 
-        List<Evidence> projectEvidence = evidenceRepository.findByProjectId(projectId);
+        List<Evidence> projectEvidence =
+                evidenceRepository.findByProjectId(projectId);
+
         projectEvidence.forEach(evidence ->
                 addNode(nodes, nodeTypes, evidence.getId(), "EVIDENCE",
                         "Evidence", data(
@@ -178,41 +186,52 @@ public class ProjectReadService {
                                 "newClientRequest", change.getNewClientRequest(),
                                 "createdAt", change.getCreatedAt())));
 
-        clarificationRepository.findByProjectId(projectId).forEach(clarification ->
-                addNode(nodes, nodeTypes, clarification.getId(), "CLARIFICATION",
-                        clarification.getQuestion(), data(
-                                "question", clarification.getQuestion(),
-                                "context", clarification.getContext(),
-                                "answer", clarification.getAnswer(),
-                                "status", clarification.getStatus(),
-                                "requirementId",
-                                clarification.getRequirement() == null
-                                        ? null : clarification.getRequirement().getId())));
+        clarificationRepository.findByProjectId(projectId)
+                .forEach(clarification ->
+                        addNode(nodes, nodeTypes, clarification.getId(),
+                                "CLARIFICATION", clarification.getQuestion(), data(
+                                        "question", clarification.getQuestion(),
+                                        "context", clarification.getContext(),
+                                        "answer", clarification.getAnswer(),
+                                        "status", clarification.getStatus(),
+                                        "requirementId",
+                                        clarification.getRequirement() == null
+                                                ? null
+                                                : clarification.getRequirement().getId())));
 
-        decisionRepository.findByProjectId(projectId).forEach(decision ->
-                addNode(nodes, nodeTypes, decision.getId(), "DECISION",
-                        decision.getDecisionText(), data(
-                                "decisionText", decision.getDecisionText(),
-                                "approvalStatus", decision.getApprovalStatus(),
-                                "clarificationId",
-                                decision.getClarification() == null
-                                        ? null : decision.getClarification().getId(),
-                                "createdAt", decision.getCreatedAt())));
+        decisionRepository.findByProjectId(projectId)
+                .forEach(decision ->
+                        addNode(nodes, nodeTypes, decision.getId(), "DECISION",
+                                decision.getDecisionText(), data(
+                                        "decisionText", decision.getDecisionText(),
+                                        "approvalStatus", decision.getApprovalStatus(),
+                                        "clarificationId",
+                                        decision.getClarification() == null
+                                                ? null
+                                                : decision.getClarification().getId(),
+                                        "createdAt", decision.getCreatedAt())));
 
         List<RequirementRelation> persistedRelations =
                 relationRepository.findByProjectId(projectId);
-        List<GraphEdgeResponseDTO> edges = new ArrayList<>(persistedRelations.stream()
-                .map(relation -> toGraphEdge(relation, nodeTypes))
-                .toList());
+
+        List<GraphEdgeResponseDTO> edges =
+                new ArrayList<>(persistedRelations.stream()
+                        .map(relation -> toGraphEdge(relation, nodeTypes))
+                        .toList());
+
         Set<UUID> evidenceLinkedToSource = new HashSet<>();
+
         persistedRelations.stream()
-                .filter(relation -> relation.getSourceNodeType().equals("EVIDENCE")
-                        && relation.getTargetNodeType().equals("SOURCE")
-                        && relation.getTargetNodeId().equals(projectId))
+                .filter(relation ->
+                        relation.getSourceNodeType().equals("EVIDENCE")
+                                && relation.getTargetNodeType().equals("SOURCE")
+                                && relation.getTargetNodeId().equals(projectId))
                 .map(RequirementRelation::getSourceNodeId)
                 .forEach(evidenceLinkedToSource::add);
+
         projectEvidence.stream()
-                .filter(item -> !evidenceLinkedToSource.contains(item.getId()))
+                .filter(item ->
+                        !evidenceLinkedToSource.contains(item.getId()))
                 .map(item -> GraphEdgeResponseDTO.builder()
                         .id(UUID.nameUUIDFromBytes(
                                 ("evidence-source:" + item.getId())
@@ -220,7 +239,9 @@ public class ProjectReadService {
                         .source(item.getId().toString())
                         .target(projectId.toString())
                         .relationType("EXTRACTED_FROM")
-                        .reason("Evidence is attached to this project's original request.")
+                        .reason(
+                                "Evidence is attached to this project's original request."
+                        )
                         .build())
                 .forEach(edges::add);
 
@@ -234,13 +255,18 @@ public class ProjectReadService {
     @Transactional(readOnly = true)
     public List<BriefVersionSummaryDTO> getBriefVersions(UUID projectId) {
         requireProjectExists(projectId);
+
         return briefVersionRepository
-                .findByProjectIdOrderByVersionNumberDesc(projectId).stream()
+                .findByProjectIdOrderByVersionNumberDesc(projectId)
+                .stream()
                 .map(version -> BriefVersionSummaryDTO.builder()
                         .id(version.getId())
                         .versionNumber(version.getVersionNumber())
+                        .majorVersion(version.getMajorVersion())
+                        .minorVersion(version.getMinorVersion())
                         .versionLabel(BriefVersioningService.versionLabel(
-                                version.getVersionNumber()))
+                                version.getMajorVersion(),
+                                version.getMinorVersion()))
                         .changeSummary(version.getChangeSummary())
                         .createdAt(version.getCreatedAt())
                         .build())
@@ -252,6 +278,7 @@ public class ProjectReadService {
             UUID projectId, Integer versionNumber) {
 
         requireProjectExists(projectId);
+
         BriefVersion version = briefVersionRepository
                 .findByProjectIdAndVersionNumber(projectId, versionNumber)
                 .orElseThrow(() -> new ResourceNotFoundException(
@@ -263,12 +290,16 @@ public class ProjectReadService {
                     .id(version.getId())
                     .projectId(projectId)
                     .versionNumber(version.getVersionNumber())
+                    .majorVersion(version.getMajorVersion())
+                    .minorVersion(version.getMinorVersion())
                     .versionLabel(BriefVersioningService.versionLabel(
-                            version.getVersionNumber()))
+                            version.getMajorVersion(),
+                            version.getMinorVersion()))
                     .snapshot(objectMapper.readTree(version.getSnapshot()))
                     .changeSummary(version.getChangeSummary())
                     .createdAt(version.getCreatedAt())
                     .build();
+
         } catch (JacksonException exception) {
             throw new IllegalStateException(
                     "Stored brief version contains invalid JSON", exception);
@@ -300,6 +331,7 @@ public class ProjectReadService {
             Map<String, Object> nodeData) {
 
         String previousType = nodeTypes.putIfAbsent(id, type);
+
         if (previousType != null) {
             throw new IllegalStateException(
                     "Multiple graph nodes share the same ID: " + id);
@@ -319,8 +351,10 @@ public class ProjectReadService {
 
         String sourceType = nodeTypes.get(relation.getSourceNodeId());
         String targetType = nodeTypes.get(relation.getTargetNodeId());
+
         if (!relation.getSourceNodeType().equals(sourceType)
                 || !relation.getTargetNodeType().equals(targetType)) {
+
             throw new IllegalStateException(
                     "Stored graph relationship references an invalid node");
         }
@@ -336,9 +370,11 @@ public class ProjectReadService {
 
     private Map<String, Object> data(Object... entries) {
         Map<String, Object> values = new LinkedHashMap<>();
+
         for (int i = 0; i < entries.length; i += 2) {
             values.put((String) entries[i], entries[i + 1]);
         }
+
         return values;
     }
 }

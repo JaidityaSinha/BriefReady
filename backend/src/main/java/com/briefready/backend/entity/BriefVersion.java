@@ -7,11 +7,15 @@ import java.time.LocalDateTime;
 import java.util.UUID;
 
 @Entity
-@Table(name = "brief_versions", uniqueConstraints = {
-        @UniqueConstraint(
-                name = "uk_brief_versions_project_version",
-                columnNames = {"project_id", "version_number"})
-})
+@Table(
+        name = "brief_versions",
+        uniqueConstraints = {
+                @UniqueConstraint(
+                        name = "uk_brief_versions_project_version",
+                        columnNames = {"project_id", "version_number"}
+                )
+        }
+)
 @Getter
 @Setter
 @NoArgsConstructor
@@ -29,6 +33,12 @@ public class BriefVersion {
 
     @Column(nullable = false)
     private Integer versionNumber;
+
+    @Column(nullable = false)
+    private Integer majorVersion;
+
+    @Column(nullable = false)
+    private Integer minorVersion;
 
     @Column(nullable = false, columnDefinition = "TEXT")
     private String snapshot;

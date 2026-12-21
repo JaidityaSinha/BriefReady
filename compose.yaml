@@ -1,0 +1,117 @@
+services:
+
+  db:
+    image: postgres:17-alpine
+    container_name: briefready-db
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${DB_NAME:-briefready}
+      POSTGRES_USER: ${DB_USERNAME:?Set DB_USERNAME in .env}
+      POSTGRES_PASSWORD: ${DB_PASSWORD:?Set DB_PASSWORD in .env}
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${DB_USERNAME} -d ${DB_NAME:-briefready}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+    networks:
+      - briefready-network
+
+  ai-service:
+    build:
+      context: ./ai-service
+    image: briefready-ai:local
+    container_name: briefready-ai
+    restart: unless-stopped
+    environment:
+      GROQ_API_KEY: ${GROQ_API_KEY:?Set GROQ_API_KEY in .env}
+    expose:
+      - "8001"
+    networks:
+      - briefready-network
+
+  backend:
+    build:
+      context: ./backend
+    image: briefready-backend:local
+    container_name: briefready-backend
+    restart: unless-stopped
+    environment:
+      DB_URL: jdbc:postgresql://db:5432/${DB_NAME:-briefready}
+      DB_USERNAME: ${DB_USERNAME}
+      DB_PASSWORD: ${DB_PASSWORD}
+      DDL_AUTO: update
+      SHOW_SQL: "false"
+      AI_SERVICE_URL: http://ai-service:8001
+      FRONTEND_ORIGIN: http://localhost:3000
+      PORT: 8080
+    depends_on:
+      db:
+        condition: service_healthy
+      ai-service:
+        condition: service_started
+    expose:
+      - "8080"
+    networks:
+      - briefready-network
+
+  db-migrations:
+    image: postgres:17-alpine
+    container_name: briefready-migrations
+    restart: "no"
+    environment:
+      PGHOST: db
+      PGPORT: 5432
+      PGDATABASE: ${DB_NAME:-briefready}
+      PGUSER: ${DB_USERNAME}
+      PGPASSWORD: ${DB_PASSWORD}
+    volumes:
+      - ./backend/src/main/resources/db/migration:/migrations:ro
+    depends_on:
+      db:
+        condition: service_healthy
+      backend:
+        condition: service_started
+    command:
+      - sh
+      - -c
+      - |
+        echo "Waiting for Hibernate to create the base schema..."
+
+        until [ "$$(psql -tAc "SELECT CASE WHEN to_regclass('public.requirements') IS NOT NULL AND to_regclass('public.brief_versions') IS NOT NULL AND to_regclass('public.scope_changes') IS NOT NULL AND to_regclass('public.evidence') IS NOT NULL THEN 1 ELSE 0 END")" = "1" ]; do
+          sleep 2
+        done
+
+        echo "Base schema detected. Applying V1..."
+        psql -v ON_ERROR_STOP=1 -f /migrations/V1__scope_drift_brief_lifecycle.sql
+
+        echo "Applying V2..."
+        psql -v ON_ERROR_STOP=1 -f /migrations/V2__brief_version_semantic_components.sql
+
+        echo "Database migrations completed successfully."
+    networks:
+      - briefready-network
+
+  frontend:
+    build:
+      context: ./frontend
+      args:
+        VITE_API_BASE_URL: /api/v1
+    image: briefready-frontend:local
+    container_name: briefready-frontend
+    restart: unless-stopped
+    ports:
+      - "3000:80"
+    depends_on:
+      db-migrations:
+        condition: service_completed_successfully
+    networks:
+      - briefready-network
+
+volumes:
+  postgres_data:
+
+networks:
+  briefready-network:
+    driver: bridge

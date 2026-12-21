@@ -150,7 +150,10 @@ function GraphNodeCard({ data }: NodeComponentProps) {
     const lifecycle = stringValue(data, "lifecycleStatus");
     const sourceExcerpt = data.nodeType === "SOURCE"
         ? stringValue(data, "originalRequest")
-        : null;
+        : data.nodeType === "EVIDENCE"
+            && stringValue(data, "scopeChangeId")
+            ? stringValue(data, "sourceText")
+            : null;
     const classificationClass = data.nodeType === "REQUIREMENT" && status
         ? `provenance-node--classification-${status.toLowerCase()}`
         : "";
@@ -239,7 +242,37 @@ function makeTreeGraph(graph: ProjectGraphResponse | null): TreeGraph {
         return { projectId: "", nodes: [], edges: [] };
     }
 
-    const nodes: TreeNode[] = graph.nodes.filter((node) => node.type !== "EVIDENCE");
+    const graphNodeById = new Map(graph.nodes.map((node) => [node.id, node]));
+    const scopeDerivedRequirementIds = new Set(
+        graph.edges
+            .filter((edge) =>
+                graphNodeById.get(edge.source)?.type === "SCOPE_CHANGE"
+                && graphNodeById.get(edge.target)?.type === "REQUIREMENT")
+            .map((edge) => edge.target),
+    );
+    const nodes: TreeNode[] = graph.nodes.filter((node) =>
+        node.type !== "EVIDENCE"
+        && node.type !== "SCOPE_CHANGE"
+        && !(
+            node.type === "REQUIREMENT"
+            && scopeDerivedRequirementIds.has(node.id)
+            && stringValue(node.data, "approvalStatus")?.toUpperCase() !== "APPROVED"
+        ));
+    const requirementById = new Map(
+        nodes.filter((node) => node.type === "REQUIREMENT")
+            .map((node) => [node.id, node]),
+    );
+    const scopeChangeProofs: TreeNode[] = graph.nodes
+        .filter((node) =>
+            node.type === "EVIDENCE"
+            && stringValue(node.data, "scopeChangeId") !== null
+            && stringValue(node.data, "lifecycleStatus") === "ACTIVE"
+            && requirementById.has(stringValue(node.data, "requirementId") ?? ""))
+        .map((node) => ({
+            ...node,
+            label: "Scope change proof",
+        }));
+    nodes.push(...scopeChangeProofs);
     const nodeById = new Map(nodes.map((node) => [node.id, node]));
     const source = nodes.find((node) => node.type === "SOURCE");
     const parented = new Set<string>();
@@ -264,6 +297,21 @@ function makeTreeGraph(graph: ProjectGraphResponse | null): TreeGraph {
         });
         parented.add(child.id);
     }
+
+    scopeChangeProofs.forEach((proof) => {
+        const requirementId = stringValue(proof.data, "requirementId");
+        const requirement = requirementId
+            ? requirementById.get(requirementId)
+            : undefined;
+        if (requirement) {
+            connect(
+                proof.id,
+                requirement,
+                "EXTRACTED_FROM",
+                "This approved requirement is supported by evidence from an accepted scope change.",
+            );
+        }
+    });
 
     const requirements = nodes.filter((node) => node.type === "REQUIREMENT");
     requirements.forEach((requirement) => {
@@ -325,20 +373,13 @@ function makeTreeGraph(graph: ProjectGraphResponse | null): TreeGraph {
         );
     });
 
-    nodes.filter((node) => node.type === "SCOPE_CHANGE").forEach((change) => {
-        const relation = graph.edges.find((edge) =>
-            edge.source === change.id
-            && nodeById.get(edge.target)?.type === "REQUIREMENT");
-        connect(
-            relation?.target ?? source?.id,
-            change,
-            "SCOPE_CHANGE",
-            relation?.reason ?? null,
-        );
-    });
-
     nodes.forEach((node) => {
-        if (node.type !== "SOURCE" && node.type !== "REQUIREMENT" && !parented.has(node.id)) {
+        if (
+            node.type !== "SOURCE"
+            && node.type !== "REQUIREMENT"
+            && node.type !== "EVIDENCE"
+            && !parented.has(node.id)
+        ) {
             connect(source?.id, node, node.type.toLowerCase());
         }
     });
@@ -875,6 +916,12 @@ function ProvenanceGraphPage() {
                 return item.scopeChangeId === selectedNode.id;
             }
             return false;
+        }).sort((left, right) => {
+            const leftScopeProof = left.scopeChangeId !== null
+                && left.lifecycleStatus === "ACTIVE";
+            const rightScopeProof = right.scopeChangeId !== null
+                && right.lifecycleStatus === "ACTIVE";
+            return Number(rightScopeProof) - Number(leftScopeProof);
         }).slice(0, 1)
         : [];
     const selectedText = evidenceRecord?.sourceText
@@ -883,7 +930,10 @@ function ProvenanceGraphPage() {
         ?? (selectedNode ? getNumber(selectedNode.data, "startOffset") : null);
     const endOffset = evidenceRecord?.endOffset
         ?? (selectedNode ? getNumber(selectedNode.data, "endOffset") : null);
-    const excerpt = selectedText !== null && startOffset !== null && endOffset !== null
+    const excerpt = selectedText !== null
+        && startOffset !== null
+        && endOffset !== null
+        && (!evidenceRecord || evidenceRecord.scopeChangeId === null)
         ? sourceExcerpt(originalRequest, startOffset, endOffset)
         : null;
     const connectedEdges = selectedNode

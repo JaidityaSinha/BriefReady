@@ -1,16 +1,16 @@
 import { useEffect, useMemo, useState } from "react";
 import {
-    ArrowRight,
     FileText,
     History,
-    LoaderCircle,
     Network,
     Plus,
     Radar,
-    Trash2,
     TriangleAlert,
 } from "lucide-react";
 import { Link } from "react-router-dom";
+import HoldToConfirmButton from "../components/ui/HoldToConfirmButton";
+import Magnetic from "../components/ui/Magnetic";
+import Skeleton from "../components/ui/Skeleton";
 import {
     getApiErrorMessage,
     deleteProject,
@@ -92,11 +92,6 @@ function OverviewPage() {
     ];
 
     async function handleDeleteProject(project: ProjectDashboardItem) {
-        const confirmed = window.confirm(
-            `Delete "${project.name}" and all of its requirements, evidence, decisions, and brief history? This cannot be undone.`,
-        );
-        if (!confirmed) return;
-
         setError(null);
         setDeletingProjectId(project.id);
         try {
@@ -118,17 +113,18 @@ function OverviewPage() {
         <div className="overview-page">
             <section className="welcome-section">
                 <div>
-                    <p className="eyebrow">YOUR PROJECT WORKSPACE</p>
                     <h1>Clarity before commitment.</h1>
-                    <p className="welcome-description">
+                    <p className="welcome-description type-lead">
                         Keep client requests, approved scope, and open decisions
                         traceable in one place.
                     </p>
                 </div>
-                <Link className="overview-primary-button" to="/brief">
-                    <Plus size={16} />
-                    Create a brief
-                </Link>
+                <Magnetic>
+                    <Link className="overview-primary-button" to="/brief">
+                        <Plus size={16} />
+                        Create a brief
+                    </Link>
+                </Magnetic>
             </section>
 
             {error && (
@@ -142,7 +138,11 @@ function OverviewPage() {
                 {metrics.map((metric) => (
                     <article className="overview-metric" key={metric.label}>
                         <span>{metric.label}</span>
-                        <strong>{loading ? "—" : metric.value}</strong>
+                        <strong>
+                            {loading
+                                ? <Skeleton width={34} height={23} />
+                                : metric.value}
+                        </strong>
                     </article>
                 ))}
             </section>
@@ -160,16 +160,26 @@ function OverviewPage() {
                 </div>
 
                 {loading ? (
-                    <div className="overview-empty" role="status">
-                        <LoaderCircle size={18} className="overview-spinner" />
-                        Loading project data…
+                    <div className="recent-project-list" role="status" aria-label="Loading projects">
+                        {[0, 1, 2].map((item) => (
+                            <div className="recent-project recent-project--skeleton" key={item}>
+                                <span className="recent-project__skeleton-main">
+                                    <Skeleton width={34} height={34} />
+                                    <span>
+                                        <Skeleton width={150} height={12} />
+                                        <Skeleton width={90} height={9} />
+                                    </span>
+                                </span>
+                                <Skeleton className="recent-project__skeleton-count" width={120} height={10} />
+                            </div>
+                        ))}
                     </div>
                 ) : projects.length === 0 ? (
                     <div className="overview-empty">
                         <FileText size={22} />
                         <strong>No projects yet</strong>
                         <span>Start with a client request to create your first brief.</span>
-                        <Link to="/brief">Create a brief <ArrowRight size={14} /></Link>
+                        <Link to="/brief">Create a brief</Link>
                     </div>
                 ) : (
                     <div className="recent-project-list">
@@ -218,23 +228,13 @@ function OverviewPage() {
                                 >
                                     <History size={16} />
                                 </Link>
-                                <button
+                                <HoldToConfirmButton
                                     className="recent-project__delete"
-                                    type="button"
-                                    aria-label={`Delete ${project.name}`}
-                                    title="Delete project"
+                                    onConfirm={() => handleDeleteProject(project)}
+                                    busy={deletingProjectId === project.id}
                                     disabled={deletingProjectId !== null}
-                                    onClick={() => void handleDeleteProject(project)}
-                                >
-                                    {deletingProjectId === project.id ? (
-                                        <LoaderCircle
-                                            size={16}
-                                            className="overview-spinner"
-                                        />
-                                    ) : (
-                                        <Trash2 size={16} />
-                                    )}
-                                </button>
+                                    itemName={project.name}
+                                />
                             </article>
                         ))}
                     </div>
@@ -253,11 +253,8 @@ function OverviewPage() {
                         <Link className="module-card" to={path} key={title}>
                             <span className="module-icon"><Icon size={19} /></span>
                             <h3>{title}</h3>
-                            <p>{description}</p>
-                            <span className="module-footer">
-                                {label}
-                                <ArrowRight size={15} />
-                            </span>
+                            <p className="type-body">{description}</p>
+                            <span className="module-footer">{label}</span>
                         </Link>
                     ))}
                 </div>

@@ -1,0 +1,77 @@
+.hold-confirm {
+    position: relative;
+    display: grid;
+    grid-template-rows: auto auto;
+    align-items: center;
+    justify-items: center;
+    gap: 4px;
+    width: 100%;
+    min-width: 118px;
+    min-height: 54px;
+    padding: 6px 9px;
+    overflow: hidden;
+    border: 1px solid var(--color-danger-border);
+    border-radius: 9px;
+    background: #25272b;
+    color: #fff;
+    font-size: var(--font-size-meta);
+    font-weight: var(--font-weight-semibold);
+    touch-action: none;
+    user-select: none;
+}
+
+.hold-confirm__fill {
+    position: absolute;
+    z-index: 0;
+    inset: 1px;
+    border-radius: 8px;
+    background:
+        radial-gradient(ellipse at 100% 50%, rgb(255 255 255 / 28%), transparent 26%),
+        linear-gradient(180deg, #f65243 0%, #e6382c 54%, #c9231d 100%);
+    transform: scaleX(var(--hold-progress, 0));
+    transform-origin: left center;
+    transition: transform 160ms ease-out;
+}
+
+.hold-confirm--holding .hold-confirm__fill {
+    transition: none;
+}
+
+.hold-confirm__content {
+    position: relative;
+    z-index: 1;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    white-space: nowrap;
+}
+
+.hold-confirm__hint {
+    position: relative;
+    z-index: 1;
+    color: rgb(255 255 255 / 68%);
+    font-size: var(--font-size-meta);
+    line-height: 1;
+    white-space: nowrap;
+}
+
+.hold-confirm--holding .hold-confirm__hint {
+    color: #fff;
+}
+
+.hold-confirm__spinner {
+    animation: hold-confirm-spin 1s linear infinite;
+}
+
+.hold-confirm:disabled {
+    cursor: wait;
+    opacity: 0.8;
+}
+
+@keyframes hold-confirm-spin {
+    to {
+        transform: rotate(360deg);
+    }
+}
+

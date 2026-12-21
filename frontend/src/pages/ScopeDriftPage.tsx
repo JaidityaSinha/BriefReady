@@ -7,6 +7,8 @@ import {
     getProjects,
     reviewScopeChange,
 } from "../services/projectApi";
+import Magnetic from "../components/ui/Magnetic";
+import Skeleton from "../components/ui/Skeleton";
 import { useSearchParams } from "react-router-dom";
 import type { ProjectSummary, ScopeChangeResponse } from "../types/api";
 import "./ScopeDriftPage.css";
@@ -158,9 +160,8 @@ function ScopeDriftPage() {
         <div className="scope-drift-page">
             <header className="scope-drift-header">
                 <div>
-                    <p className="scope-drift-eyebrow">SCOPE MANAGEMENT</p>
                     <h1>Scope Drift Radar</h1>
-                    <p className="scope-drift-description">
+                    <p className="scope-drift-description type-lead">
                         Compare new client requests with approved requirements. Every
                         detected change stays a proposal until a person reviews it.
                     </p>
@@ -196,9 +197,10 @@ function ScopeDriftPage() {
             )}
 
             {projectsLoading ? (
-                <div className="scope-empty" role="status">
-                    <LoaderCircle size={18} className="scope-spinner" />
-                    Loading projects…
+                <div className="scope-loading-skeleton" role="status" aria-label="Loading projects">
+                    <Skeleton width="38%" height={17} />
+                    <Skeleton width="72%" height={11} />
+                    <Skeleton width="100%" height={90} />
                 </div>
             ) : projects.length === 0 ? (
                 <section className="scope-empty">
@@ -213,7 +215,7 @@ function ScopeDriftPage() {
                             <div>
                                 <h2>Compare a new request</h2>
                                 <p>
-                                    Baseline: {selectedProject?.name ?? "Selected project"} ·
+                                    Baseline: {selectedProject?.name ?? "Selected project"},
                                     {" "}approved requirements only
                                 </p>
                             </div>
@@ -230,16 +232,18 @@ function ScopeDriftPage() {
                             />
                             <div className="scope-form-footer">
                                 <span>{requestText.length.toLocaleString()} / 10,000</span>
-                                <button
-                                    className="scope-primary-button"
-                                    type="submit"
-                                    disabled={analyzing || !requestText.trim()}
-                                >
-                                    {analyzing
-                                        ? <LoaderCircle size={16} className="scope-spinner" />
-                                        : <Radar size={16} />}
-                                    {analyzing ? "Analyzing…" : "Analyze request"}
-                                </button>
+                                <Magnetic>
+                                    <button
+                                        className="scope-primary-button"
+                                        type="submit"
+                                        disabled={analyzing || !requestText.trim()}
+                                    >
+                                        {analyzing
+                                            ? <LoaderCircle size={16} className="scope-spinner" />
+                                            : <Radar size={16} />}
+                                        {analyzing ? "Analyzing…" : "Analyze request"}
+                                    </button>
+                                </Magnetic>
                             </div>
                         </form>
                     </section>
@@ -259,9 +263,15 @@ function ScopeDriftPage() {
                         </div>
 
                         {changesLoading ? (
-                            <div className="scope-empty" role="status">
-                                <LoaderCircle size={18} className="scope-spinner" />
-                                Loading saved changes…
+                            <div className="scope-loading-skeleton" role="status" aria-label="Loading saved changes">
+                                {[0, 1].map((item) => (
+                                    <div className="scope-loading-skeleton__card" key={item}>
+                                        <Skeleton width="25%" height={10} />
+                                        <Skeleton width="58%" height={14} />
+                                        <Skeleton width="92%" height={9} />
+                                        <Skeleton width="76%" height={9} />
+                                    </div>
+                                ))}
                             </div>
                         ) : changes.length === 0 ? (
                             <div className="scope-empty">
@@ -299,7 +309,7 @@ function ScopeDriftPage() {
                                             </p>
                                         )}
                                         <h3>{change.title}</h3>
-                                        <p className="scope-change__description">
+                                        <p className="scope-change__description type-body">
                                             {change.description}
                                         </p>
                                         {change.originalText && (
@@ -312,7 +322,7 @@ function ScopeDriftPage() {
                                             <div className="scope-wording scope-wording--proposed">
                                                 <span>
                                                     {change.reviewStatus === "ACCEPTED"
-                                                        ? "Proposed change · added to brief"
+                                                        ? "Proposed change — added to brief"
                                                         : "Proposed change"}
                                                 </span>
                                                 <p>{change.proposedText}</p>
@@ -328,12 +338,12 @@ function ScopeDriftPage() {
                                         )}
                                         {change.evidence.map((item) => (
                                             <div className="scope-wording" key={item.id}>
-                                                <span>Evidence from this client request · offsets {item.startOffset ?? "—"}–{item.endOffset ?? "—"}</span>
+                                                <span>Evidence from this client request; offsets {item.startOffset ?? "—"}–{item.endOffset ?? "—"}</span>
                                                 <p>{item.sourceText}</p>
                                             </div>
                                         ))}
                                         <div className="scope-wording scope-wording--proposed">
-                                            <span>Client's new request · exact text</span>
+                                            <span>Client's new request; exact text</span>
                                             <p>{change.newClientRequest}</p>
                                         </div>
                                         {change.affectedRequirementIds.length > 0 && (
@@ -342,7 +352,7 @@ function ScopeDriftPage() {
                                                 requirement{change.affectedRequirementIds.length === 1 ? "" : "s"}
                                             </p>
                                         )}
-                                        <p className="scope-change__reason">
+                                        <p className="scope-change__reason type-body">
                                             <strong>Why flagged:</strong> {change.reason}
                                         </p>
                                         <div className="scope-change__footer">

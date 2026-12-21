@@ -1,6 +1,10 @@
 import json
 from models.analysis_schema import AnalysisResponse
-from services.groq_service import client, MODEL_NAME
+from services.groq_service import (
+    MAX_COMPLETION_TOKENS,
+    MODEL_NAME,
+    client,
+)
 
 def create_evidence(evidence_text, project_request, number):
     start = project_request.find(evidence_text)
@@ -46,6 +50,7 @@ def analyze_with_ai(project_request):
         model=MODEL_NAME,
         messages=[{"role": "user", "content": prompt}],
         temperature=0,
+        max_completion_tokens=MAX_COMPLETION_TOKENS,
         response_format={
             "type": "json_schema",
             "json_schema": {

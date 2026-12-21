@@ -26,31 +26,28 @@
     margin-bottom: 22px;
 }
 
-.brief-eyebrow {
-    margin: 0 0 7px;
-    color: var(--color-primary);
-    font-size: 9px;
-    font-weight: 700;
-    letter-spacing: 1.1px;
-}
-
 .brief-page-header h1 {
     margin: 0;
-    font-family: 'Manrope', sans-serif;
-    font-size: 25px;
-    letter-spacing: -0.7px;
+    font-size: var(--font-size-display);
+    line-height: 1.15;
+    letter-spacing: -0.02em;
 }
 
 .brief-page-header > div:first-child > p:last-child {
     max-width: 650px;
     margin: 7px 0 0;
-    color: var(--color-muted);
-    font-size: 12px;
-    line-height: 1.6;
+    color: var(--color-text-secondary);
+    font-size: var(--font-size-lead);
+    line-height: 1.55;
 }
 
 .brief-header-controls {
     gap: 9px;
+    align-items: flex-end;
+}
+
+.brief-header-controls > .brief-button {
+    min-height: 37px;
 }
 
 .brief-project-picker {
@@ -58,8 +55,8 @@
     gap: 5px;
     min-width: 210px;
     color: var(--color-muted);
-    font-size: 10px;
-    font-weight: 600;
+    font-size: var(--font-size-meta);
+    font-weight: var(--font-weight-semibold);
 }
 
 .brief-project-picker select,
@@ -80,7 +77,7 @@
 .brief-project-picker select {
     min-height: 37px;
     padding: 0 10px;
-    font-size: 11px;
+    font-size: var(--font-size-label);
 }
 
 .brief-project-picker select:focus,
@@ -103,8 +100,8 @@
     padding: 0 10px;
     border: 1px solid transparent;
     border-radius: 6px;
-    font-size: 10px;
-    font-weight: 600;
+    font-size: var(--font-size-label);
+    font-weight: var(--font-weight-semibold);
     white-space: nowrap;
 }
 
@@ -161,16 +158,16 @@
 
 .brief-section-heading h2 {
     margin: 0;
-    font-family: 'Manrope', sans-serif;
-    font-size: 15px;
-    letter-spacing: -0.2px;
+    font-size: var(--font-size-section);
+    line-height: 1.2;
+    letter-spacing: -0.01em;
 }
 
 .brief-section-heading p {
     margin: 5px 0 0;
     color: var(--color-muted);
-    font-size: 10px;
-    line-height: 1.5;
+    font-size: var(--font-size-body);
+    line-height: 1.55;
 }
 
 .brief-analysis-panel form {
@@ -181,8 +178,8 @@
 .brief-analysis-panel textarea {
     min-height: 110px;
     padding: 10px 12px;
-    font-size: 11px;
-    line-height: 1.6;
+    font-size: var(--font-size-body);
+    line-height: 1.55;
     resize: vertical;
 }
 
@@ -194,7 +191,7 @@
     justify-content: space-between;
     gap: 12px;
     color: var(--color-muted);
-    font-size: 9px;
+    font-size: var(--font-size-meta);
 }
 
 .brief-alert {
@@ -205,8 +202,8 @@
     margin-bottom: 13px;
     border: 1px solid;
     border-radius: 7px;
-    font-size: 10px;
-    line-height: 1.5;
+    font-size: var(--font-size-label);
+    line-height: 1.55;
 }
 
 .brief-alert--error {
@@ -236,16 +233,17 @@
 
 .brief-project-summary h2 {
     margin: 0;
-    font-family: 'Manrope', sans-serif;
-    font-size: 17px;
+    font-size: var(--font-size-section);
+    line-height: 1.2;
+    letter-spacing: -0.01em;
 }
 
 .brief-project-summary > div > p:last-child {
     max-width: 760px;
     margin: 7px 0 0;
     color: #596173;
-    font-size: 11px;
-    line-height: 1.65;
+    font-size: var(--font-size-body);
+    line-height: 1.55;
     white-space: pre-wrap;
 }
 
@@ -270,8 +268,8 @@
     gap: 7px;
     margin: 0 0 8px;
     color: #555e6f;
-    font-size: 10px;
-    font-weight: 700;
+    font-size: var(--font-size-meta);
+    font-weight: var(--font-weight-semibold);
 }
 
 .brief-requirement-group > h3 span {
@@ -282,7 +280,7 @@
     border-radius: 9px;
     background: #f0f1f5;
     color: #626b7d;
-    font-size: 9px;
+    font-size: var(--font-size-meta);
 }
 
 .brief-requirement {
@@ -311,8 +309,8 @@
     min-height: 19px;
     padding: 0 7px;
     border-radius: 4px;
-    font-size: 8px;
-    font-weight: 700;
+    font-size: var(--font-size-meta);
+    font-weight: var(--font-weight-semibold);
     letter-spacing: 0.2px;
 }
 
@@ -350,15 +348,16 @@
 .brief-clarification h3 {
     margin: 10px 0 5px;
     color: var(--color-text);
-    font-size: 12px;
-    line-height: 1.45;
+    font-size: var(--font-size-subheading);
+    line-height: 1.25;
+    letter-spacing: -0.01em;
 }
 
 .brief-requirement__description {
     margin: 0;
     color: #5b6373;
-    font-size: 10px;
-    line-height: 1.6;
+    font-size: var(--font-size-body);
+    line-height: 1.55;
 }
 
 .brief-icon-button {
@@ -389,16 +388,14 @@
     border-left: 2px solid #548d79;
     background: #f4f8f6;
     color: #34443e;
-    font-size: 10px;
-    line-height: 1.5;
+    font-size: var(--font-size-body);
+    line-height: 1.55;
 }
 
 .brief-evidence span {
     color: #68786f;
-    font-size: 8px;
-    font-weight: 700;
-    letter-spacing: 0.3px;
-    text-transform: uppercase;
+    font-size: var(--font-size-meta);
+    font-weight: var(--font-weight-semibold);
 }
 
 .brief-evidence--proposal {
@@ -412,8 +409,8 @@
     border-left: 2px solid #d5a74e;
     background: #fffaf0;
     color: #606979;
-    font-size: 10px;
-    line-height: 1.5;
+    font-size: var(--font-size-body);
+    line-height: 1.55;
 }
 
 .brief-scope-change {
@@ -425,7 +422,7 @@
     border-radius: 8px;
     background: #fff;
     color: #586173;
-    font-size: 11px;
+    font-size: var(--font-size-body);
     line-height: 1.55;
 }
 
@@ -442,14 +439,14 @@
 .brief-scope-change__heading span,
 .brief-scope-change__decision {
     color: var(--color-muted);
-    font-size: 9px;
-    font-weight: 700;
+    font-size: var(--font-size-meta);
+    font-weight: var(--font-weight-semibold);
     letter-spacing: 0.35px;
 }
 
 .brief-scope-change__heading strong {
     color: var(--color-text);
-    font-size: 12px;
+    font-size: var(--font-size-label);
 }
 
 .brief-scope-change p,
@@ -486,15 +483,15 @@
     display: grid;
     gap: 5px;
     color: #555e6f;
-    font-size: 9px;
-    font-weight: 600;
+    font-size: var(--font-size-label);
+    font-weight: var(--font-weight-semibold);
 }
 
 .brief-edit-form input,
 .brief-add-form input {
     min-height: 34px;
     padding: 0 9px;
-    font-size: 10px;
+    font-size: var(--font-size-body);
 }
 
 .brief-edit-form textarea,
@@ -502,8 +499,8 @@
 .brief-clarification textarea {
     min-height: 62px;
     padding: 8px 9px;
-    font-size: 10px;
-    line-height: 1.5;
+    font-size: var(--font-size-body);
+    line-height: 1.55;
     resize: vertical;
 }
 
@@ -529,7 +526,7 @@
     gap: 8px;
     flex-wrap: wrap;
     color: var(--color-muted);
-    font-size: 9px;
+    font-size: var(--font-size-meta);
 }
 
 .brief-status--open {
@@ -569,8 +566,8 @@
 .brief-answer {
     margin: 8px 0 0;
     color: #4f5b54;
-    font-size: 10px;
-    line-height: 1.6;
+    font-size: var(--font-size-body);
+    line-height: 1.55;
 }
 
 .brief-deliverables,
@@ -609,18 +606,18 @@
 }
 
 .brief-deliverables strong {
-    font-size: 10px;
+    font-size: var(--font-size-body);
 }
 
 .brief-deliverables small {
     color: var(--color-muted);
-    font-size: 9px;
-    line-height: 1.5;
+    font-size: var(--font-size-body);
+    line-height: 1.55;
 }
 
 .brief-deliverables em {
     color: #91631b;
-    font-size: 8px;
+    font-size: var(--font-size-meta);
     font-style: normal;
 }
 
@@ -629,20 +626,20 @@
     border-left: 2px solid #bf705d;
     background: #fff7f5;
     color: #6d4b44;
-    font-size: 10px;
-    line-height: 1.5;
+    font-size: var(--font-size-body);
+    line-height: 1.55;
 }
 
 .brief-version-note {
     margin: 0 0 8px;
     color: var(--color-muted);
-    font-size: 9px;
+    font-size: var(--font-size-meta);
     text-align: right;
 }
 
 .brief-version-note a {
     color: var(--color-primary);
-    font-weight: 600;
+    font-weight: var(--font-weight-semibold);
 }
 
 .brief-empty {
@@ -655,7 +652,7 @@
     border: 1px dashed #dfe2e9;
     border-radius: 8px;
     color: var(--color-muted);
-    font-size: 10px;
+    font-size: var(--font-size-meta);
     text-align: center;
 }
 
@@ -666,11 +663,157 @@
 
 .brief-empty--start strong {
     color: var(--color-text);
-    font-size: 12px;
+    font-size: var(--font-size-label);
 }
 
 .brief-spinner {
     animation: brief-spin 1s linear infinite;
+}
+
+.brief-delete-project-hold {
+    min-width: 136px;
+}
+
+.brief-requirement {
+    position: relative;
+    max-height: 1200px;
+    background: var(--color-surface);
+    box-shadow: 0 1px 3px rgb(var(--color-shadow) / 3%);
+    transition: max-height 300ms ease, opacity 250ms ease,
+        padding 300ms ease, margin 300ms ease, border-width 300ms ease,
+        transform 220ms ease, box-shadow 220ms ease, border-color 180ms ease;
+}
+
+.brief-requirement--dragging {
+    z-index: 1;
+    border-color: var(--color-focus);
+    box-shadow: 0 14px 28px rgb(var(--color-shadow) / 14%);
+    transform: translateY(-4px) scale(1.012);
+    cursor: grabbing;
+}
+
+.brief-requirement--drop-target {
+    border-color: var(--color-primary);
+}
+
+.brief-requirement--collapsing {
+    max-height: 0;
+    overflow: hidden;
+    padding-top: 0;
+    padding-bottom: 0;
+    border-width: 0;
+    margin-top: 0;
+    margin-bottom: 0;
+    opacity: 0;
+    transform: scale(0.98);
+}
+
+.brief-requirement--moved {
+    animation: brief-requirement-arrive 380ms cubic-bezier(0.2, 0.75, 0.25, 1);
+}
+
+.brief-requirement__reorder {
+    display: inline-flex;
+    align-items: center;
+    gap: 1px;
+}
+
+.brief-requirement__drag-handle {
+    display: grid;
+    place-items: center;
+    width: 18px;
+    height: 27px;
+    color: var(--color-muted);
+    cursor: grab;
+}
+
+.brief-reorder-button {
+    border-color: var(--color-border-soft);
+    background: var(--color-surface-soft);
+}
+
+.brief-reorder-button:disabled {
+    cursor: not-allowed;
+    opacity: 0.4;
+}
+
+.brief-review-check,
+.brief-review-cross {
+    display: grid;
+    place-items: center;
+    width: 27px;
+    height: 27px;
+    border-radius: 50%;
+    animation: brief-check-pop 180ms ease-out both;
+}
+
+.brief-review-check {
+    background: var(--color-success-surface);
+    color: var(--color-success-text);
+}
+
+.brief-review-cross {
+    background: var(--color-danger-surface);
+    color: var(--color-danger-text);
+}
+
+.brief-review-check svg path,
+.brief-review-cross svg path {
+    stroke-dasharray: 24;
+    stroke-dashoffset: 24;
+    animation: brief-check-draw 360ms 80ms ease-out forwards;
+}
+
+.brief-loading-skeleton {
+    display: grid;
+    gap: 12px;
+    padding: 18px;
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-md);
+    background: var(--color-surface);
+}
+
+.brief-loading-skeleton__cards {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 12px;
+    margin-top: 5px;
+}
+
+.brief-loading-skeleton__card {
+    display: grid;
+    gap: 12px;
+    padding: 14px;
+    border: 1px solid var(--color-border-soft);
+    border-radius: var(--radius-sm);
+}
+
+@keyframes brief-check-pop {
+    from {
+        opacity: 0;
+        transform: scale(0.72);
+    }
+    to {
+        opacity: 1;
+        transform: scale(1);
+    }
+}
+
+@keyframes brief-check-draw {
+    to {
+        stroke-dashoffset: 0;
+    }
+}
+
+@keyframes brief-requirement-arrive {
+    from {
+        opacity: 0.5;
+        transform: translateY(-9px);
+    }
+    to {
+        opacity: 1;
+        transform: translateY(0);
+    }
 }
 
 @keyframes brief-spin {
@@ -709,4 +852,162 @@
         align-items: flex-start;
         flex-direction: column;
     }
+
+    .brief-loading-skeleton__cards {
+        grid-template-columns: 1fr;
+    }
+
+    .brief-requirement__actions {
+        gap: 3px;
+    }
+}
+
+:root[data-theme="dark"] .project-brief-page {
+    color: var(--color-text-secondary);
+}
+
+:root[data-theme="dark"] .project-brief-page :is(
+    .brief-project-picker select,
+    .brief-analysis-panel textarea,
+    .brief-edit-form input,
+    .brief-edit-form textarea,
+    .brief-add-form input,
+    .brief-add-form textarea,
+    .brief-clarification textarea,
+    .brief-analysis-panel,
+    .brief-project-summary,
+    .brief-work-section,
+    .brief-requirement,
+    .brief-clarification,
+    .brief-scope-change,
+    .brief-icon-button,
+    .brief-button--quiet,
+    .brief-add-form,
+    .brief-loading-skeleton
+) {
+    border-color: var(--color-border);
+    background-color: var(--color-surface);
+    color: var(--color-text-secondary);
+}
+
+:root[data-theme="dark"] .project-brief-page :is(
+    .brief-button--primary
+) {
+    color: var(--color-on-primary);
+}
+
+:root[data-theme="dark"] .project-brief-page .brief-button--danger {
+    border-color: var(--color-danger-border);
+    background: var(--color-danger-surface);
+    color: var(--color-danger-text);
+}
+
+:root[data-theme="dark"] .project-brief-page :is(
+    .brief-button--quiet:hover:not(:disabled),
+    .brief-icon-button:hover
+) {
+    background: var(--color-surface-muted);
+}
+
+:root[data-theme="dark"] .project-brief-page :is(
+    .brief-alert--error,
+    .brief-conflicts li
+) {
+    border-color: var(--color-danger-border);
+    background: var(--color-danger-surface);
+    color: var(--color-danger-text);
+}
+
+:root[data-theme="dark"] .project-brief-page .brief-alert--notice {
+    border-color: var(--color-border);
+    background: var(--color-success-surface);
+    color: var(--color-success-text);
+}
+
+:root[data-theme="dark"] .project-brief-page :is(
+    .brief-evidence,
+    .brief-wording-context,
+    .brief-scope-change blockquote
+) {
+    border-color: var(--color-border);
+    background: var(--color-surface-soft);
+    color: var(--color-text-secondary);
+}
+
+:root[data-theme="dark"] .project-brief-page :is(
+    .brief-classification--explicit,
+    .brief-status--answered
+) {
+    background: var(--color-info-surface);
+    color: var(--color-info-text);
+}
+
+:root[data-theme="dark"] .project-brief-page :is(
+    .brief-classification--inferred,
+    .brief-approval--pending,
+    .brief-status--open
+) {
+    background: var(--color-warning-surface);
+    color: var(--color-warning-text);
+}
+
+:root[data-theme="dark"] .project-brief-page :is(
+    .brief-classification--unclear
+) {
+    background: var(--color-purple-surface);
+    color: var(--color-purple-text);
+}
+
+:root[data-theme="dark"] .project-brief-page :is(
+    .brief-approval--approved,
+    .brief-status--resolved
+) {
+    background: var(--color-success-surface);
+    color: var(--color-success-text);
+}
+
+:root[data-theme="dark"] .project-brief-page :is(
+    .brief-approval--rejected,
+    .brief-status--dismissed
+) {
+    background: var(--color-surface-muted);
+    color: var(--color-text-secondary);
+}
+
+:root[data-theme="dark"] .project-brief-page :is(
+    .brief-requirement-group > h3,
+    .brief-requirement__description,
+    .brief-project-summary > div > p:last-child,
+    .brief-scope-change,
+    .brief-edit-form label,
+    .brief-add-form label,
+    .brief-answer,
+    .brief-deliverables em,
+    .brief-wording-context,
+    .brief-evidence span,
+    .brief-scope-change blockquote
+) {
+    color: var(--color-text-secondary);
+}
+
+:root[data-theme="dark"] .project-brief-page .brief-empty {
+    border-color: var(--color-border);
+}
+
+:root[data-theme="dark"] .project-brief-page :is(
+    .brief-scope-change--rejected,
+    .brief-add-form,
+    .brief-wording-context,
+    .brief-conflicts li
+) {
+    border-color: var(--color-border);
+    background: var(--color-surface-soft);
+}
+
+:root[data-theme="dark"] .project-brief-page :is(
+    .brief-scope-change blockquote,
+    .brief-evidence--proposal
+) {
+    border-color: var(--color-border);
+    background: var(--color-surface-muted);
 }

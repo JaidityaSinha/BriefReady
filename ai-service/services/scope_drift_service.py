@@ -1,7 +1,11 @@
 
 import json
 from models.analysis_schema import ScopeDriftResponse
-from services.groq_service import client, MODEL_NAME
+from services.groq_service import (
+    MAX_COMPLETION_TOKENS,
+    MODEL_NAME,
+    client,
+)
 from services.evidence_utils import add_scope_change_evidence_offsets
 
 def analyze_scope_drift(approved_brief, new_client_request):
@@ -14,33 +18,63 @@ def analyze_scope_drift(approved_brief, new_client_request):
     NEW CLIENT REQUEST:
     {new_client_request}
 
-    Rules:
-    1. Identify NEW requirements that are not present in the approved brief.
-    2. Identify MODIFIED requirements when existing functionality or scope changes.
-    3. Identify CONFLICTING requirements when a new request directly contradicts an approved requirement.
-    4. Identify REMOVED requirements only when the client explicitly asks to remove existing functionality without specifying a replacement.
-    5. When a client removes an existing feature and replaces it with an incompatible alternative, classify it as CONFLICTING rather than REMOVED.
-    6. Do not treat additional details as conflicts unless they genuinely contradict an approved requirement.
-    7. Do not invent changes or assume that a feature has been removed.
-    8. Use only these change types: NEW, MODIFIED, CONFLICTING, REMOVED.
-    9. Assign impact as LOW, MEDIUM or HIGH based on the likely effect on project scope, cost, time and complexity.
-    10. For every change related to an existing requirement, include its exact ID in affectedRequirementIds.
-    11. Copy requirement IDs exactly as they appear in approvedBrief.
-    12. Never invent, modify or guess requirement IDs.
-    13. For completely new functionality with no related existing requirement, return an empty affectedRequirementIds array.
-    14. If a new request extends an existing requirement, classify it as MODIFIED when appropriate and include the existing requirement ID.
-    15. If a new request contradicts an existing requirement, classify it as CONFLICTING and include the affected requirement ID.
-    16. If an existing requirement is explicitly removed without replacement, classify it as REMOVED and include its ID.
-    17. Provide a clear title for every detected change.
-    18. Describe exactly what changed in the description field.
-    19. Explain the classification in the reason field.
-    20. Keep descriptions concise and understandable to clients.
-    21. Do not treat any detected change as automatically approved.
-    22. All changes must be presented for human review.
-    23. For each change, include one or more exact, contiguous quotes from the NEW CLIENT REQUEST that directly support it.
-    24. Evidence text must be copied verbatim; never paraphrase, combine separate spans, or include offsets.
-    25. Return an empty changes array if no changes are detected.
-    26. Return valid JSON matching the required schema.
+    Classification rules:
+    - NEW: Use when the request adds genuinely new functionality or capability
+      that is not covered by an approved requirement. Do not call it MODIFIED
+      just because it belongs to the same website, product, or project.
+    - MODIFIED: Use only when an existing requirement is extended, refined, or
+      adjusted compatibly, without reversing or prohibiting behavior it
+      explicitly requires.
+    - CONFLICTING: Use when the request explicitly reverses, prohibits,
+      removes, or contradicts behavior required by an approved requirement.
+      Prefer CONFLICTING over MODIFIED for these explicit contradictions. In
+      reason, name the approved behavior and explain exactly how the new
+      request opposes it.
+    - REMOVED: Use when the client explicitly asks to remove an entire existing
+      capability without specifying a replacement. Do not use REMOVED when the
+      request replaces or narrows a specifically approved behavior in a
+      contradictory way.
+
+    Examples (illustrative; classify the actual request against the approved
+    brief):
+    - An approved online store adds product comparison functionality:
+      NEW, because comparison is a new capability even though it is part of
+      the same store.
+    - An approved requirement supports Razorpay and cash on delivery; the
+      client adds Stripe alongside both methods: MODIFIED, because the new
+      method is compatible with the approved options.
+    - The same approved payment requirement is changed to remove Razorpay and
+      support cash on delivery only: CONFLICTING, because the request removes
+      an explicitly approved payment option.
+    - An approved requirement requires authentication before checkout; the
+      client asks to allow checkout without authentication: CONFLICTING,
+      because the request reverses the authentication requirement.
+    - An approved customer storefront adds an unrelated admin inventory export:
+      NEW, not MODIFIED, because sharing a project does not make the feature
+      part of an existing requirement.
+
+    Match each change to the most specific relevant approved requirement.
+    Do not match against a generic requirement such as "Create a website" when
+    a more specific requirement describes the affected behavior.
+    Do not treat compatible added detail as a conflict. Do not invent changes
+    or assume a feature has been removed.
+    Use only these change types: NEW, MODIFIED, CONFLICTING, REMOVED.
+    Assign impact as LOW, MEDIUM or HIGH based on the likely effect on project
+    scope, cost, time and complexity.
+    For every change related to an existing requirement, include its exact ID
+    in affectedRequirementIds. Copy requirement IDs exactly as they appear in
+    approvedBrief; never invent, modify or guess IDs. For completely new
+    functionality with no related existing requirement, return an empty
+    affectedRequirementIds array.
+    Provide a clear title, describe exactly what changed, and explain the
+    classification in reason. Keep descriptions concise and understandable
+    to clients. Do not treat any detected change as automatically approved;
+    all changes must be presented for human review.
+    For each change, include one or more exact, contiguous quotes from the NEW
+    CLIENT REQUEST that directly support it. Evidence text must be copied
+    verbatim; never paraphrase, combine separate spans, or include offsets.
+    Return an empty changes array if no changes are detected. Return valid JSON
+    matching the required schema.
     """
 
     response = client.chat.completions.create(
@@ -52,6 +86,7 @@ def analyze_scope_drift(approved_brief, new_client_request):
             }
         ],
         temperature=0,
+        max_completion_tokens=MAX_COMPLETION_TOKENS,
         response_format={
             "type": "json_schema",
             "json_schema": {

@@ -4,7 +4,6 @@ import {
     ArrowDownRight,
     Clock3,
     History,
-    LoaderCircle,
 } from "lucide-react";
 import { useSearchParams } from "react-router-dom";
 import {
@@ -13,6 +12,7 @@ import {
     getProjectVersions,
     getProjects,
 } from "../services/projectApi";
+import Skeleton from "../components/ui/Skeleton";
 import type {
     BriefSnapshot,
     BriefVersionResponse,
@@ -60,7 +60,7 @@ function compareSnapshots(
         ) {
             changes.push({
                 label: "Requirement updated",
-                description: `${previous.title} → ${current.title} · ${previous.approvalStatus} → ${current.approvalStatus}`,
+                description: `${previous.title} changed to ${current.title}; approval changed from ${previous.approvalStatus} to ${current.approvalStatus}`,
             });
         }
     }
@@ -81,7 +81,7 @@ function compareSnapshots(
                 changes.push({
                     label: current.changeType === "REMOVED"
                         ? "Removal proposal added" : "Scope proposal added",
-                    description: `${current.title} · ${current.reviewStatus}`,
+                    description: `${current.title}, ${current.reviewStatus}`,
                 });
             } else if (
                 previous.reviewStatus !== current.reviewStatus
@@ -90,7 +90,7 @@ function compareSnapshots(
             ) {
                 changes.push({
                     label: "Scope proposal decision",
-                    description: `${current.title} · ${previous.reviewStatus} → ${current.reviewStatus}${previous.removalReviewStatus !== current.removalReviewStatus ? ` · removal ${previous.removalReviewStatus ?? "—"} → ${current.removalReviewStatus ?? "—"}` : ""}`,
+                    description: `${current.title}; review changed from ${previous.reviewStatus} to ${current.reviewStatus}${previous.removalReviewStatus !== current.removalReviewStatus ? `; removal review changed from ${previous.removalReviewStatus ?? "—"} to ${current.removalReviewStatus ?? "—"}` : ""}`,
                 });
             }
         }
@@ -115,7 +115,7 @@ function compareSnapshots(
         ) {
             changes.push({
                 label: "Clarification updated",
-                description: `${current.question} · ${previous.status} → ${current.status}`,
+                description: `${current.question}; status changed from ${previous.status} to ${current.status}`,
             });
         }
     }
@@ -136,12 +136,12 @@ function compareSnapshots(
         if (!previous) {
             changes.push({
                 label: "Decision recorded",
-                description: `${current.decisionText} · ${current.approvalStatus}`,
+                description: `${current.decisionText}, ${current.approvalStatus}`,
             });
         } else if (previous.approvalStatus !== current.approvalStatus) {
             changes.push({
                 label: "Decision approval changed",
-                description: `${current.decisionText} · ${previous.approvalStatus} → ${current.approvalStatus}`,
+                description: `${current.decisionText}; approval changed from ${previous.approvalStatus} to ${current.approvalStatus}`,
             });
         }
     }
@@ -285,7 +285,7 @@ function BriefHistoryPage() {
                 </span>
                 <span className="history-snapshot-row__content">
                     <strong>{requirement.title}</strong>
-                    {requirement.description && <small>{requirement.description}</small>}
+                    {requirement.description && <small className="type-body">{requirement.description}</small>}
                 </span>
                 <span className={`history-approval history-approval--${requirement.approvalStatus.toLowerCase()}`}>
                     {requirement.approvalStatus}
@@ -323,9 +323,8 @@ function BriefHistoryPage() {
         <div className="brief-history-page">
             <header className="history-page-header">
                 <div>
-                    <p className="history-eyebrow">AUDIT TRAIL</p>
                     <h1>Brief history</h1>
-                    <p>Review saved brief versions and compare how scope decisions changed over time.</p>
+                    <p className="type-lead">Review saved brief versions and compare how scope decisions changed over time.</p>
                 </div>
                 <label className="history-project-picker">
                     <span>Project</span>
@@ -352,9 +351,13 @@ function BriefHistoryPage() {
 
             {projectsLoading || versionsLoading
                 || (!error && projectId && versionsProjectId !== projectId) ? (
-                <div className="history-empty" role="status">
-                    <LoaderCircle size={18} className="history-spinner" />
-                    Loading version history…
+                <div className="history-loading-skeleton" role="status" aria-label="Loading version history">
+                    <Skeleton width="32%" height={17} />
+                    <Skeleton width="62%" height={11} />
+                    <div className="history-loading-skeleton__content">
+                        <Skeleton width="100%" height={58} />
+                        <Skeleton width="100%" height={230} />
+                    </div>
                 </div>
             ) : !projectId || !selectedProject ? (
                 <div className="history-empty">
@@ -401,9 +404,11 @@ function BriefHistoryPage() {
 
                     <main className="history-version-detail">
                         {versionsLoading ? (
-                            <div className="history-empty" role="status">
-                                <LoaderCircle size={18} className="history-spinner" />
-                                Loading version…
+                            <div className="history-loading-skeleton" role="status" aria-label="Loading selected version">
+                                <Skeleton width="52%" height={16} />
+                                <Skeleton width="88%" height={11} />
+                                <Skeleton width="100%" height={130} />
+                                <Skeleton width="100%" height={210} />
                             </div>
                         ) : !currentVersion ? (
                             <p className="history-no-change">
@@ -413,11 +418,13 @@ function BriefHistoryPage() {
                             <>
                                 <div className="history-detail-header">
                                     <div>
-                                        <p className="history-eyebrow">VERSION {currentVersion.versionLabel}</p>
+                                        <p className="history-version-label">Version {currentVersion.versionLabel}</p>
                                         <h2>{currentVersion.snapshot.projectOverview
                                             ?? currentVersion.snapshot.projectName
                                             ?? selectedProject.name}</h2>
-                                        <p>{currentVersion.changeSummary ?? "Saved project brief snapshot"}</p>
+                                        <p className="type-body">
+                                            {currentVersion.changeSummary ?? "Saved project brief snapshot"}
+                                        </p>
                                     </div>
                                     <time dateTime={currentVersion.createdAt}>
                                         {new Date(currentVersion.createdAt).toLocaleString()}

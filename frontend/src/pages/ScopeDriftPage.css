@@ -11,27 +11,19 @@
     margin-bottom: 24px;
 }
 
-.scope-drift-eyebrow {
-    margin: 0 0 8px;
-    color: var(--color-primary);
-    font-size: 10px;
-    font-weight: 700;
-    letter-spacing: 1.2px;
-}
-
 .scope-drift-header h1 {
     margin: 0;
-    font-family: 'Manrope', sans-serif;
-    font-size: 26px;
-    letter-spacing: -0.8px;
+    font-size: var(--font-size-display);
+    line-height: 1.15;
+    letter-spacing: -0.02em;
 }
 
 .scope-drift-description {
     max-width: 660px;
     margin: 8px 0 0;
-    color: var(--color-muted);
-    font-size: 13px;
-    line-height: 1.6;
+    color: var(--color-text-secondary);
+    font-size: var(--font-size-lead);
+    line-height: 1.55;
 }
 
 .scope-project-picker {
@@ -39,19 +31,24 @@
     flex-shrink: 0;
     gap: 6px;
     width: 250px;
+    min-width: 0;
     color: var(--color-muted);
-    font-size: 11px;
-    font-weight: 600;
+    font-size: var(--font-size-label);
+    font-weight: var(--font-weight-semibold);
 }
 
 .scope-project-picker select {
+    width: 100%;
+    min-width: 0;
+    max-width: 100%;
     min-height: 40px;
     padding: 0 12px;
     border: 1px solid var(--color-border);
     border-radius: 8px;
     background: white;
     color: var(--color-text);
-    font-size: 12px;
+    font-size: var(--font-size-label);
+    text-overflow: ellipsis;
 }
 
 .scope-analysis-panel,
@@ -76,15 +73,15 @@
 
 .scope-section-heading h2 {
     margin: 0;
-    font-family: 'Manrope', sans-serif;
-    font-size: 16px;
-    letter-spacing: -0.2px;
+    font-size: var(--font-size-section);
+    line-height: 1.2;
+    letter-spacing: -0.01em;
 }
 
 .scope-section-heading p {
     margin: 5px 0 0;
     color: var(--color-muted);
-    font-size: 11px;
+    font-size: var(--font-size-body);
 }
 
 .scope-analysis-panel form {
@@ -94,8 +91,8 @@
 
 .scope-analysis-panel label {
     color: #4a5262;
-    font-size: 11px;
-    font-weight: 600;
+    font-size: var(--font-size-label);
+    font-weight: var(--font-weight-semibold);
 }
 
 .scope-analysis-panel textarea {
@@ -108,8 +105,8 @@
     outline: none;
     background: #fff;
     color: var(--color-text);
-    font-size: 12px;
-    line-height: 1.6;
+    font-size: var(--font-size-label);
+    line-height: 1.55;
 }
 
 .scope-analysis-panel textarea:focus,
@@ -134,7 +131,7 @@
     justify-content: space-between;
     gap: 12px;
     color: var(--color-muted);
-    font-size: 10px;
+    font-size: var(--font-size-meta);
 }
 
 .scope-primary-button,
@@ -147,8 +144,8 @@
     padding: 0 12px;
     border: 1px solid transparent;
     border-radius: 7px;
-    font-size: 11px;
-    font-weight: 600;
+    font-size: var(--font-size-label);
+    font-weight: var(--font-weight-semibold);
 }
 
 .scope-primary-button {
@@ -178,7 +175,7 @@
 
 .scope-change-count {
     color: var(--color-muted);
-    font-size: 10px;
+    font-size: var(--font-size-meta);
 }
 
 .scope-change-list {
@@ -210,8 +207,8 @@
     min-height: 22px;
     padding: 0 8px;
     border-radius: 4px;
-    font-size: 9px;
-    font-weight: 700;
+    font-size: var(--font-size-meta);
+    font-weight: var(--font-weight-semibold);
     letter-spacing: 0.25px;
 }
 
@@ -263,14 +260,16 @@
 
 .scope-change h3 {
     margin: 13px 0 5px;
-    font-size: 14px;
+    font-size: var(--font-size-subheading);
+    line-height: 1.25;
+    letter-spacing: -0.01em;
 }
 
 .scope-change__description,
 .scope-change__reason {
     margin: 0;
     color: #586173;
-    font-size: 12px;
+    font-size: var(--font-size-body);
     line-height: 1.55;
 }
 
@@ -293,30 +292,28 @@
     border-radius: 6px;
     background: #fff7f5;
     color: #994432;
-    font-size: 11px;
-    line-height: 1.5;
+    font-size: var(--font-size-body);
+    line-height: 1.55;
 }
 
 .scope-wording span {
     color: var(--color-muted);
-    font-size: 9px;
-    font-weight: 700;
-    letter-spacing: 0.3px;
-    text-transform: uppercase;
+    font-size: var(--font-size-meta);
+    font-weight: var(--font-weight-semibold);
 }
 
 .scope-wording p {
     margin: 5px 0 0;
     color: #4e5666;
-    font-size: 11px;
-    line-height: 1.5;
+    font-size: var(--font-size-body);
+    line-height: 1.55;
     white-space: pre-wrap;
 }
 
 .scope-affected {
     margin: 10px 0 0;
     color: #626b7d;
-    font-size: 10px;
+    font-size: var(--font-size-meta);
 }
 
 .scope-change__reason {
@@ -326,8 +323,8 @@
 .scope-change__decision {
     margin: 0;
     color: #347253;
-    font-size: 10px;
-    font-weight: 600;
+    font-size: var(--font-size-meta);
+    font-weight: var(--font-weight-semibold);
 }
 
 .scope-change__reason strong {
@@ -344,7 +341,7 @@
 
 .scope-change__footer time {
     color: #8991a0;
-    font-size: 10px;
+    font-size: var(--font-size-meta);
 }
 
 .scope-review-actions {
@@ -359,8 +356,8 @@
     margin-bottom: 14px;
     border: 1px solid;
     border-radius: 8px;
-    font-size: 11px;
-    line-height: 1.5;
+    font-size: var(--font-size-label);
+    line-height: 1.55;
 }
 
 .scope-alert--error {
@@ -384,7 +381,7 @@
     border-radius: 10px;
     background: #fff;
     color: var(--color-muted);
-    font-size: 11px;
+    font-size: var(--font-size-label);
     text-align: center;
 }
 
@@ -392,7 +389,7 @@
 .scope-empty h3 {
     margin: 3px 0 0;
     color: var(--color-text);
-    font-size: 14px;
+    font-size: var(--font-size-body);
 }
 
 .scope-empty p {
@@ -403,6 +400,119 @@
 
 .scope-spinner {
     animation: scope-spin 1s linear infinite;
+}
+
+.scope-loading-skeleton {
+    display: grid;
+    gap: 12px;
+    padding: 18px;
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-md);
+    background: var(--color-surface);
+}
+
+.scope-loading-skeleton__card {
+    display: grid;
+    gap: 12px;
+    padding: 14px;
+    border: 1px solid var(--color-border-soft);
+    border-radius: var(--radius-sm);
+}
+
+:root[data-theme="dark"] .scope-drift-page :is(
+    .scope-project-picker select,
+    .scope-analysis-panel,
+    .scope-analysis-panel textarea,
+    .scope-change,
+    .scope-empty,
+    .scope-loading-skeleton,
+    .scope-loading-skeleton__card
+) {
+    border-color: var(--color-border);
+    background: var(--color-surface);
+    color: var(--color-text-secondary);
+}
+
+:root[data-theme="dark"] .scope-drift-page .scope-primary-button {
+    color: var(--color-on-primary);
+}
+
+:root[data-theme="dark"] .scope-drift-page .scope-secondary-button {
+    border-color: var(--color-border);
+    background: var(--color-surface-soft);
+    color: var(--color-text-secondary);
+}
+
+:root[data-theme="dark"] .scope-drift-page :is(
+    .scope-alert--error,
+    .scope-conflict-warning
+) {
+    border-color: var(--color-danger-border);
+    background: var(--color-danger-surface);
+    color: var(--color-danger-text);
+}
+
+:root[data-theme="dark"] .scope-drift-page .scope-alert--notice {
+    background: var(--color-success-surface);
+    color: var(--color-success-text);
+}
+
+:root[data-theme="dark"] .scope-drift-page :is(
+    .scope-wording,
+    .scope-wording--proposed
+) {
+    border-color: var(--color-border);
+    background: var(--color-surface-soft);
+}
+
+:root[data-theme="dark"] .scope-drift-page :is(
+    .scope-analysis-panel label,
+    .scope-change__description,
+    .scope-change__reason,
+    .scope-wording p,
+    .scope-affected,
+    .scope-change__footer time,
+    .scope-type--removed
+) {
+    color: var(--color-text-secondary);
+}
+
+:root[data-theme="dark"] .scope-drift-page :is(
+    .scope-type,
+    .scope-status--answered
+) {
+    background: var(--color-primary-soft);
+    color: var(--color-primary);
+}
+
+:root[data-theme="dark"] .scope-drift-page :is(
+    .scope-impact--medium,
+    .scope-review
+) {
+    background: var(--color-warning-surface);
+    color: var(--color-warning-text);
+}
+
+:root[data-theme="dark"] .scope-drift-page :is(
+    .scope-type--conflicting,
+    .scope-impact--high
+) {
+    background: var(--color-danger-surface);
+    color: var(--color-danger-text);
+}
+
+:root[data-theme="dark"] .scope-drift-page :is(
+    .scope-impact--low,
+    .scope-review--accepted,
+    .scope-change__decision
+) {
+    background: var(--color-success-surface);
+    color: var(--color-success-text);
+}
+
+:root[data-theme="dark"] .scope-drift-page .scope-review--rejected {
+    background: var(--color-surface-muted);
+    color: var(--color-text-secondary);
 }
 
 @keyframes scope-spin {

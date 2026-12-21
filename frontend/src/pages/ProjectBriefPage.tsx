@@ -1,15 +1,28 @@
-import { useEffect, useMemo, useState, type FormEvent } from "react";
+import {
+    useEffect,
+    useMemo,
+    useState,
+    type DragEvent,
+    type FormEvent,
+} from "react";
 import {
     AlertCircle,
     Check,
+    ChevronDown,
+    ChevronUp,
     Clipboard,
     FilePlus2,
+    GripVertical,
     LoaderCircle,
     Pencil,
     Save,
     Trash2,
+    X,
 } from "lucide-react";
 import { Link, useSearchParams } from "react-router-dom";
+import HoldToConfirmButton from "../components/ui/HoldToConfirmButton";
+import Magnetic from "../components/ui/Magnetic";
+import Skeleton from "../components/ui/Skeleton";
 import {
     answerClarification,
     createAnalysis,
@@ -54,6 +67,118 @@ interface BriefData {
 const EMPTY_PROJECTS: ProjectSummary[] = [];
 const EMPTY_REQUIREMENTS: RequirementResponse[] = [];
 const EMPTY_CLARIFICATIONS: ClarificationResponse[] = [];
+const REVIEW_CHECK_DURATION_MS = 420;
+const REVIEW_COLLAPSE_DURATION_MS = 300;
+const REVIEW_MOVE_DURATION_MS = 380;
+
+function readRequirementOrder(projectId: string): string[] {
+    try {
+        const stored = window.localStorage.getItem(
+            `briefready-requirement-order:${projectId}`,
+        );
+        if (!stored) return [];
+        const parsed: unknown = JSON.parse(stored);
+        return Array.isArray(parsed)
+            ? parsed.filter((id): id is string => typeof id === "string")
+            : [];
+    } catch (error) {
+        console.warn("Could not load the saved requirement order.", error);
+        return [];
+    }
+}
+
+function prepareReviewAudio(): AudioContext | null {
+    if (!window.AudioContext) return null;
+    try {
+        const context = new window.AudioContext();
+        void context.resume().catch((error: unknown) => {
+            console.warn("Review sound could not be enabled.", error);
+        });
+        return context;
+    } catch (error) {
+        console.warn("Review sound is unavailable.", error);
+        return null;
+    }
+}
+
+function playApprovalChime(context: AudioContext) {
+    try {
+        const now = context.currentTime;
+        const notes = [
+            { frequency: 660, startAt: now },
+            { frequency: 880, startAt: now + 0.12 },
+        ];
+
+        notes.forEach(({ frequency, startAt }, index) => {
+            const oscillator = context.createOscillator();
+            const volume = context.createGain();
+            oscillator.type = "sine";
+            oscillator.frequency.setValueAtTime(frequency, startAt);
+            volume.gain.setValueAtTime(0.0001, startAt);
+            volume.gain.exponentialRampToValueAtTime(0.045, startAt + 0.015);
+            volume.gain.exponentialRampToValueAtTime(0.0001, startAt + 0.16);
+            oscillator.connect(volume);
+            volume.connect(context.destination);
+            oscillator.start(startAt);
+            oscillator.stop(startAt + 0.17);
+            if (index === notes.length - 1) {
+                oscillator.addEventListener("ended", () => {
+                    void context.close().catch((error: unknown) => {
+                        console.warn("Review sound could not be closed.", error);
+                    });
+                }, { once: true });
+            }
+        });
+    } catch (error) {
+        console.warn("Approval sound could not be played.", error);
+        void context.close().catch((closeError: unknown) => {
+            console.warn("Review sound could not be closed.", closeError);
+        });
+    }
+}
+
+function playRejectionCue(context: AudioContext) {
+    try {
+        const now = context.currentTime;
+        const notes = [
+            { frequency: 523, startAt: now },
+            { frequency: 392, startAt: now + 0.14 },
+        ];
+
+        notes.forEach(({ frequency, startAt }, index) => {
+            const oscillator = context.createOscillator();
+            const volume = context.createGain();
+            oscillator.type = "sine";
+            oscillator.frequency.setValueAtTime(frequency, startAt);
+            volume.gain.setValueAtTime(0.0001, startAt);
+            volume.gain.exponentialRampToValueAtTime(0.032, startAt + 0.015);
+            volume.gain.exponentialRampToValueAtTime(0.0001, startAt + 0.12);
+            oscillator.connect(volume);
+            volume.connect(context.destination);
+            oscillator.start(startAt);
+            oscillator.stop(startAt + 0.13);
+            if (index === notes.length - 1) {
+                oscillator.addEventListener("ended", () => {
+                    void context.close().catch((error: unknown) => {
+                        console.warn("Review sound could not be closed.", error);
+                    });
+                }, { once: true });
+            }
+        });
+    } catch (error) {
+        console.warn("Rejection sound could not be played.", error);
+        void context.close().catch((closeError: unknown) => {
+            console.warn("Review sound could not be closed.", closeError);
+        });
+    }
+}
+
+function closeReviewAudio(context: AudioContext | null) {
+    if (!context || context.state === "closed") return;
+    void context.close().catch((error: unknown) => {
+        console.warn("Review sound could not be closed.", error);
+    });
+}
 
 async function loadBriefData(projectId: string): Promise<BriefData> {
     const [project, requirements, clarifications, evidence, versions, scopeChanges] = await Promise.all([
@@ -99,6 +224,17 @@ function ProjectBriefPage() {
     const [newTitle, setNewTitle] = useState("");
     const [newDescription, setNewDescription] = useState("");
     const [answers, setAnswers] = useState<Record<string, string>>({});
+    const [requirementOrderState, setRequirementOrderState] = useState<{
+        projectId: string;
+        order: string[];
+    } | null>(null);
+    const [draggedRequirementId, setDraggedRequirementId] = useState<string | null>(null);
+    const [dragOverRequirementId, setDragOverRequirementId] = useState<string | null>(null);
+    const [reviewAnimation, setReviewAnimation] = useState<{
+        id: string;
+        phase: "check" | "collapse" | "moved";
+        decision: "approve" | "reject";
+    } | null>(null);
 
     useEffect(() => {
         let active = true;
@@ -148,8 +284,21 @@ function ProjectBriefPage() {
         };
     }, [projectId]);
 
-    const requirements = data?.requirements.filter((item) => item.active)
-        ?? EMPTY_REQUIREMENTS;
+    const requirementOrder = useMemo(() => {
+        if (requirementOrderState?.projectId === projectId) {
+            return requirementOrderState.order;
+        }
+        return projectId ? readRequirementOrder(projectId) : [];
+    }, [projectId, requirementOrderState]);
+    const requirements = useMemo(() => {
+        const activeRequirements = data?.requirements.filter((item) => item.active)
+            ?? EMPTY_REQUIREMENTS;
+        const order = new Map(requirementOrder.map((id, index) => [id, index]));
+        return [...activeRequirements].sort((a, b) =>
+            (order.get(a.id) ?? Number.MAX_SAFE_INTEGER)
+            - (order.get(b.id) ?? Number.MAX_SAFE_INTEGER),
+        );
+    }, [data, requirementOrder]);
     const scopeChanges = data?.scopeChanges ?? [];
     const clarifications = data?.clarifications ?? EMPTY_CLARIFICATIONS;
     const explicitRequirements = useMemo(
@@ -182,15 +331,73 @@ function ProjectBriefPage() {
         }
     }
 
+    function moveRequirementWithinGroup(
+        requirementId: string,
+        targetIndex: number,
+        groupItems: RequirementResponse[],
+    ): boolean {
+        const groupOrder = groupItems.map((item) => item.id);
+        const sourceIndex = groupOrder.indexOf(requirementId);
+        if (sourceIndex < 0 || groupOrder.length < 2) return true;
+
+        const [movingId] = groupOrder.splice(sourceIndex, 1);
+        const boundedIndex = Math.max(0, Math.min(targetIndex, groupOrder.length));
+        groupOrder.splice(boundedIndex, 0, movingId);
+
+        const groupIds = new Set(groupItems.map((item) => item.id));
+        const nextOrder = requirements.map((item) => item.id);
+        let nextGroupIndex = 0;
+        for (let index = 0; index < nextOrder.length; index += 1) {
+            if (groupIds.has(nextOrder[index])) {
+                nextOrder[index] = groupOrder[nextGroupIndex];
+                nextGroupIndex += 1;
+            }
+        }
+
+        let persisted = true;
+        try {
+            window.localStorage.setItem(
+                `briefready-requirement-order:${projectId}`,
+                JSON.stringify(nextOrder),
+            );
+        } catch (storageError) {
+            console.warn("Could not save the requirement order.", storageError);
+            persisted = false;
+        }
+        setRequirementOrderState({ projectId, order: nextOrder });
+        setNotice(persisted
+            ? "Requirement order updated."
+            : "Order changed, but could not be saved in this browser.");
+        return persisted;
+    }
+
+    function handleRequirementDrop(
+        event: DragEvent<HTMLElement>,
+        target: RequirementResponse,
+        groupItems: RequirementResponse[],
+    ) {
+        event.preventDefault();
+        const sourceId = draggedRequirementId
+            ?? event.dataTransfer.getData("text/plain");
+        if (!sourceId || sourceId === target.id) return;
+
+        const targetBounds = event.currentTarget.getBoundingClientRect();
+        const droppedAfter = event.clientY > targetBounds.top + targetBounds.height / 2;
+        const remaining = groupItems.filter((item) => item.id !== sourceId);
+        const targetIndex = remaining.findIndex((item) => item.id === target.id);
+        const insertionIndex = Math.max(
+            0,
+            Math.min(targetIndex + (droppedAfter ? 1 : 0), remaining.length),
+        );
+        moveRequirementWithinGroup(sourceId, insertionIndex, groupItems);
+        setDraggedRequirementId(null);
+        setDragOverRequirementId(null);
+    }
+
     async function removeCurrentProject() {
         const projectName = data?.project.name
             ?? projects.find((project) => project.id === projectId)?.name;
         if (!projectId || !projectName) return;
-
-        const confirmed = window.confirm(
-            `Delete "${projectName}" and all of its requirements, evidence, decisions, and brief history? This cannot be undone.`,
-        );
-        if (!confirmed) return;
 
         setDeletingProject(true);
         setError(null);
@@ -303,17 +510,57 @@ function ProjectBriefPage() {
         requirement: RequirementResponse,
         decision: "approve" | "reject",
     ) {
+        const reviewAudio = prepareReviewAudio();
+        const groupItems = requirements.filter(
+            (item) => item.status === requirement.status,
+        );
         setSavingId(requirement.id);
         setError(null);
         try {
             await reviewRequirement(projectId, requirement.id, decision);
+            if (reviewAudio) {
+                if (decision === "approve") {
+                    playApprovalChime(reviewAudio);
+                } else {
+                    playRejectionCue(reviewAudio);
+                }
+            }
+            const reducedMotion = window.matchMedia(
+                "(prefers-reduced-motion: reduce)",
+            ).matches;
+            if (!reducedMotion) {
+                setReviewAnimation({ id: requirement.id, phase: "check", decision });
+                await new Promise<void>((resolve) =>
+                    window.setTimeout(resolve, REVIEW_CHECK_DURATION_MS));
+                setReviewAnimation({ id: requirement.id, phase: "collapse", decision });
+                await new Promise<void>((resolve) =>
+                    window.setTimeout(resolve, REVIEW_COLLAPSE_DURATION_MS));
+            }
+            const orderPersisted = moveRequirementWithinGroup(
+                requirement.id,
+                groupItems.length - 1,
+                groupItems,
+            );
+            if (!reducedMotion) {
+                setReviewAnimation({ id: requirement.id, phase: "moved", decision });
+            }
             setNotice(
-                decision === "approve"
+                `${decision === "approve"
                     ? "Requirement approved."
-                    : "Requirement rejected.",
+                    : "Requirement rejected."}${orderPersisted
+                    ? "" : " The updated order may not persist after refresh."}`,
             );
             await refreshProject();
+            if (!reducedMotion) {
+                window.setTimeout(
+                    () => setReviewAnimation((current) =>
+                        current?.id === requirement.id ? null : current),
+                    REVIEW_MOVE_DURATION_MS,
+                );
+            }
         } catch (reviewError: unknown) {
+            closeReviewAudio(reviewAudio);
+            setReviewAnimation(null);
             setError(getApiErrorMessage(reviewError));
         } finally {
             setSavingId(null);
@@ -432,9 +679,15 @@ function ProjectBriefPage() {
     function renderRequirement(
         requirement: RequirementResponse,
         classification: string,
+        groupItems?: RequirementResponse[],
     ) {
         const editing = editingId === requirement.id;
         const busy = savingId === requirement.id;
+        const groupIndex = groupItems?.findIndex(
+            (item) => item.id === requirement.id,
+        ) ?? -1;
+        const animation = reviewAnimation?.id === requirement.id
+            ? reviewAnimation : null;
         const requirementEvidence = data?.evidence.filter(
             (record) => record.requirementId === requirement.id
                 && record.lifecycleStatus === "ACTIVE",
@@ -446,7 +699,45 @@ function ProjectBriefPage() {
         const classificationLabel = classification === "CONFIRMED"
             ? "EXPLICIT" : classification;
         return (
-            <article className="brief-requirement" key={requirement.id}>
+            <article
+                className={[
+                    "brief-requirement",
+                    draggedRequirementId === requirement.id
+                        ? "brief-requirement--dragging" : "",
+                    dragOverRequirementId === requirement.id
+                        ? "brief-requirement--drop-target" : "",
+                    animation?.phase === "collapse"
+                        ? "brief-requirement--collapsing" : "",
+                    animation?.phase === "moved"
+                        ? "brief-requirement--moved" : "",
+                ].filter(Boolean).join(" ")}
+                key={requirement.id}
+                onDragStart={(event) => {
+                    if (!groupItems) return;
+                    setDraggedRequirementId(requirement.id);
+                    event.dataTransfer.effectAllowed = "move";
+                    event.dataTransfer.setData("text/plain", requirement.id);
+                    const cardBounds = event.currentTarget.getBoundingClientRect();
+                    event.dataTransfer.setDragImage(
+                        event.currentTarget,
+                        event.clientX - cardBounds.left,
+                        event.clientY - cardBounds.top,
+                    );
+                }}
+                onDragEnter={() => setDragOverRequirementId(requirement.id)}
+                onDragOver={(event) => {
+                    if (groupItems) event.preventDefault();
+                }}
+                onDrop={(event) => {
+                    if (groupItems) {
+                        handleRequirementDrop(event, requirement, groupItems);
+                    }
+                }}
+                onDragEnd={() => {
+                    setDraggedRequirementId(null);
+                    setDragOverRequirementId(null);
+                }}
+            >
                 {editing ? (
                     <form className="brief-edit-form" onSubmit={saveRequirement}>
                         <label>
@@ -496,6 +787,64 @@ function ProjectBriefPage() {
                                 </span>
                             </div>
                             <div className="brief-requirement__actions">
+                                {groupItems && (
+                                    <div className="brief-requirement__reorder">
+                                        <span
+                                            className="brief-requirement__drag-handle"
+                                            draggable
+                                            aria-hidden="true"
+                                            title="Drag to reorder"
+                                        >
+                                            <GripVertical size={15} />
+                                        </span>
+                                        <button
+                                            className="brief-icon-button brief-reorder-button"
+                                            type="button"
+                                            aria-label={`Move ${requirement.title} up`}
+                                            title="Move up"
+                                            disabled={busy || groupIndex <= 0}
+                                            onClick={() => moveRequirementWithinGroup(
+                                                requirement.id,
+                                                groupIndex - 1,
+                                                groupItems,
+                                            )}
+                                        >
+                                            <ChevronUp size={14} />
+                                        </button>
+                                        <button
+                                            className="brief-icon-button brief-reorder-button"
+                                            type="button"
+                                            aria-label={`Move ${requirement.title} down`}
+                                            title="Move down"
+                                            disabled={busy || groupIndex === groupItems.length - 1}
+                                            onClick={() => moveRequirementWithinGroup(
+                                                requirement.id,
+                                                groupIndex + 1,
+                                                groupItems,
+                                            )}
+                                        >
+                                            <ChevronDown size={14} />
+                                        </button>
+                                    </div>
+                                )}
+                                {animation?.phase === "check"
+                                    && animation.decision === "approve" && (
+                                    <span
+                                        className="brief-review-check"
+                                        aria-label="Requirement approved"
+                                    >
+                                        <Check size={17} />
+                                    </span>
+                                )}
+                                {animation?.phase === "check"
+                                    && animation.decision === "reject" && (
+                                    <span
+                                        className="brief-review-cross"
+                                        aria-label="Requirement rejected"
+                                    >
+                                        <X size={17} />
+                                    </span>
+                                )}
                                 <button
                                     className="brief-icon-button"
                                     aria-label={`Edit ${requirement.title}`}
@@ -517,7 +866,7 @@ function ProjectBriefPage() {
                         </div>
                         <h3>{requirement.title}</h3>
                         {requirement.description && (
-                            <p className="brief-requirement__description">
+                            <p className="brief-requirement__description type-body">
                                 {requirement.description}
                             </p>
                         )}
@@ -535,7 +884,7 @@ function ProjectBriefPage() {
                                 <blockquote className="brief-evidence" key={record.id}>
                                     “{record.sourceText}”
                                     <span>
-                                        Exact source · offsets {record.startOffset ?? "—"}–{record.endOffset ?? "—"}
+                                        Exact source; offsets {record.startOffset ?? "—"}–{record.endOffset ?? "—"}
                                     </span>
                                 </blockquote>
                             ))
@@ -549,7 +898,7 @@ function ProjectBriefPage() {
                             <blockquote className="brief-evidence brief-evidence--proposal"
                                 key={record.id}>
                                 “{record.sourceText}”
-                                <span>Scope proposal evidence · not active support · offsets {record.startOffset ?? "—"}–{record.endOffset ?? "—"}</span>
+                                <span>Scope proposal evidence, not active support; offsets {record.startOffset ?? "—"}–{record.endOffset ?? "—"}</span>
                             </blockquote>
                         ))}
                         {requirement.approvalStatus !== "APPROVED" && (
@@ -585,9 +934,8 @@ function ProjectBriefPage() {
         <div className="project-brief-page">
             <header className="brief-page-header">
                 <div>
-                    <p className="brief-eyebrow">REQUIREMENTS WORKSPACE</p>
                     <h1>Project Brief</h1>
-                    <p>Separate explicit source text, AI inferences, and client approval status.</p>
+                    <p className="type-lead">Separate explicit source text, AI inferences, and client approval status.</p>
                 </div>
                 <div className="brief-header-controls">
                     <label className="brief-project-picker">
@@ -614,22 +962,12 @@ function ProjectBriefPage() {
                         </Link>
                     )}
                     {projectId && data && (
-                        <button
-                            className="brief-button brief-button--danger"
-                            type="button"
-                            disabled={deletingProject}
-                            onClick={() => void removeCurrentProject()}
-                        >
-                            {deletingProject ? (
-                                <LoaderCircle
-                                    size={14}
-                                    className="brief-spinner"
-                                />
-                            ) : (
-                                <Trash2 size={14} />
-                            )}
-                            Delete project
-                        </button>
+                        <HoldToConfirmButton
+                            className="brief-delete-project-hold"
+                            onConfirm={removeCurrentProject}
+                            busy={deletingProject}
+                            itemName={data.project.name}
+                        />
                     )}
                 </div>
             </header>
@@ -663,24 +1001,36 @@ function ProjectBriefPage() {
                     />
                     <div className="brief-form-footer">
                         <span>{requestText.length.toLocaleString()} / 10,000</span>
-                        <button
-                            className="brief-button brief-button--primary"
-                            type="submit"
-                            disabled={analyzing || !requestText.trim()}
-                        >
-                            {analyzing
-                                ? <LoaderCircle size={15} className="brief-spinner" />
-                                : <FilePlus2 size={15} />}
-                            {analyzing ? "Analyzing…" : "Analyze and create brief"}
-                        </button>
+                        <Magnetic>
+                            <button
+                                className="brief-button brief-button--primary"
+                                type="submit"
+                                disabled={analyzing || !requestText.trim()}
+                            >
+                                {analyzing
+                                    ? <LoaderCircle size={15} className="brief-spinner" />
+                                    : <FilePlus2 size={15} />}
+                                {analyzing ? "Analyzing…" : "Analyze and create brief"}
+                            </button>
+                        </Magnetic>
                     </div>
                 </form>
             </section>
 
             {dataLoading && (
-                <div className="brief-empty" role="status">
-                    <LoaderCircle size={18} className="brief-spinner" />
-                    Loading saved brief…
+                <div className="brief-loading-skeleton" role="status" aria-label="Loading saved brief">
+                    <Skeleton width="42%" height={18} />
+                    <Skeleton width="76%" height={12} />
+                    <div className="brief-loading-skeleton__cards">
+                        {[0, 1, 2].map((item) => (
+                            <div className="brief-loading-skeleton__card" key={item}>
+                                <Skeleton width="28%" height={10} />
+                                <Skeleton width="65%" height={13} />
+                                <Skeleton width="92%" height={9} />
+                                <Skeleton width="78%" height={9} />
+                            </div>
+                        ))}
+                    </div>
                 </div>
             )}
 
@@ -688,9 +1038,10 @@ function ProjectBriefPage() {
                 <div className="brief-content">
                     <section className="brief-project-summary">
                         <div>
-                            <p className="brief-eyebrow">PROJECT OVERVIEW</p>
                             <h2>{data.project.name}</h2>
-                            <p>{data.snapshot?.projectOverview ?? "Overview not available."}</p>
+                            <p className="type-body">
+                                {data.snapshot?.projectOverview ?? "Overview not available."}
+                            </p>
                         </div>
                         <button
                             className="brief-button brief-button--quiet"
@@ -711,7 +1062,7 @@ function ProjectBriefPage() {
                                 <p>
                                     {requirements.filter((item) =>
                                         item.approvalStatus === "APPROVED").length}
-                                    {" "}approved · {requirements.filter((item) =>
+                                    {" "}approved, {requirements.filter((item) =>
                                         item.approvalStatus === "PENDING").length} pending
                                 </p>
                             </div>
@@ -778,6 +1129,7 @@ function ProjectBriefPage() {
                                                     renderRequirement(
                                                         requirement,
                                                         group.classification,
+                                                        groupRequirements,
                                                     ),
                                                 )}
                                             </div>
@@ -809,7 +1161,7 @@ function ProjectBriefPage() {
                             && change.removalReviewStatus === "PENDING").map((change) => (
                             <article className="brief-scope-change" key={change.id}>
                                 <div className="brief-scope-change__heading">
-                                    <span>REMOVAL PROPOSAL · PENDING APPROVAL</span>
+                                    <span>REMOVAL PROPOSAL — PENDING APPROVAL</span>
                                     <strong>{change.title}</strong>
                                 </div>
                                 <p>{change.description}</p>
@@ -822,7 +1174,7 @@ function ProjectBriefPage() {
                                 {change.evidence.map((item) => (
                                     <blockquote className="brief-evidence" key={item.id}>
                                         “{item.sourceText}”
-                                        <span>Removal proposal evidence · offsets {item.startOffset ?? "—"}–{item.endOffset ?? "—"}</span>
+                                        <span>Removal proposal evidence; offsets {item.startOffset ?? "—"}–{item.endOffset ?? "—"}</span>
                                     </blockquote>
                                 ))}
                                 <div className="brief-action-row">
@@ -852,7 +1204,7 @@ function ProjectBriefPage() {
                             && change.requirementReviewStatus === "PENDING").map((change) => (
                             <article className="brief-scope-change" key={`pending-${change.id}`}>
                                 <div className="brief-scope-change__heading">
-                                    <span>{change.changeType} · REQUIREMENT REVIEW PENDING</span>
+                                    <span>{change.changeType} — REQUIREMENT REVIEW PENDING</span>
                                     <strong>{change.title}</strong>
                                 </div>
                                 <p>{change.description}</p>
@@ -869,7 +1221,7 @@ function ProjectBriefPage() {
                                     <blockquote className="brief-evidence brief-evidence--proposal"
                                         key={item.id}>
                                         “{item.sourceText}”
-                                        <span>Pending proposal evidence · not active support · offsets {item.startOffset ?? "—"}–{item.endOffset ?? "—"}</span>
+                                        <span>Pending proposal evidence, not active support; offsets {item.startOffset ?? "—"}–{item.endOffset ?? "—"}</span>
                                     </blockquote>
                                 ))}
                                 <p>
@@ -897,7 +1249,7 @@ function ProjectBriefPage() {
                                 {change.evidence.map((item) => (
                                     <blockquote className="brief-evidence" key={item.id}>
                                         “{item.sourceText}”
-                                        <span>Removal proposal evidence · offsets {item.startOffset ?? "—"}–{item.endOffset ?? "—"}</span>
+                                        <span>Removal proposal evidence; offsets {item.startOffset ?? "—"}–{item.endOffset ?? "—"}</span>
                                     </blockquote>
                                 ))}
                             </article>
@@ -909,7 +1261,7 @@ function ProjectBriefPage() {
                             <article className="brief-scope-change brief-scope-change--rejected"
                                 key={`rejected-${change.id}`}>
                                 <div className="brief-scope-change__heading">
-                                    <span>REJECTED · {change.changeType}</span>
+                                    <span>REJECTED — {change.changeType}</span>
                                     <strong>{change.title}</strong>
                                 </div>
                                 <p>{change.description}</p>
@@ -926,7 +1278,7 @@ function ProjectBriefPage() {
                                 {change.evidence.map((item) => (
                                     <blockquote className="brief-evidence" key={item.id}>
                                         “{item.sourceText}”
-                                        <span>Proposal evidence · offsets {item.startOffset ?? "—"}–{item.endOffset ?? "—"}</span>
+                                        <span>Proposal evidence; offsets {item.startOffset ?? "—"}–{item.endOffset ?? "—"}</span>
                                     </blockquote>
                                 ))}
                                 <span className="brief-scope-change__decision">
@@ -1063,7 +1415,7 @@ function ProjectBriefPage() {
 
                     <p className="brief-version-note">
                         Current brief version: v{data.versions[0]?.versionLabel ?? "1.0"}
-                        {" · "}
+                        {" — "}
                         <Link to={`/history?projectId=${projectId}`}>
                             View version history
                         </Link>

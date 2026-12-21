@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import {
     Background,
     Controls,
@@ -6,10 +6,12 @@ import {
     MarkerType,
     Position,
     ReactFlow,
+    useNodesState,
     type Edge,
     type Node,
     type NodeProps,
     type NodeTypes,
+    type ReactFlowInstance,
 } from "@xyflow/react";
 import "@xyflow/react/dist/style.css";
 import { AlertCircle, CircleHelp, GitBranch } from "lucide-react";
@@ -35,22 +37,32 @@ import "./ProvenanceGraphPage.css";
 
 type FlowNodeData = Record<string, unknown> & {
     label: string;
-    nodeType: GraphNodeType;
+    nodeType: GraphNodeType | "RELATION" | "ANSWER";
 };
 
 type FlowNode = Node<FlowNodeData>;
 type NodeComponentProps = NodeProps<FlowNode>;
+type TreeNode = Omit<GraphNodeResponse, "type"> & {
+    type: GraphNodeType | "RELATION" | "ANSWER";
+};
+interface TreeGraph {
+    projectId: string;
+    nodes: TreeNode[];
+    edges: ProvenanceEdge[];
+}
 
 const EMPTY_EVIDENCE: EvidenceResponse[] = [];
 const EMPTY_VERSIONS: BriefVersionSummary[] = [];
 
-const flowNodeType: Record<GraphNodeType, string> = {
+const flowNodeType: Record<GraphNodeType | "RELATION" | "ANSWER", string> = {
     SOURCE: "sourceNode",
     REQUIREMENT: "requirementNode",
     EVIDENCE: "evidenceNode",
     CLARIFICATION: "clarificationNode",
     DECISION: "decisionNode",
     SCOPE_CHANGE: "scopeChangeNode",
+    RELATION: "relationNode",
+    ANSWER: "answerNode",
 };
 
 function stringValue(data: Record<string, unknown>, key: string): string | null {
@@ -62,26 +74,62 @@ function GraphNodeCard({ data }: NodeComponentProps) {
     const typeLabel = data.nodeType.toLowerCase();
     const status = stringValue(data, "status");
     const approval = stringValue(data, "approvalStatus");
+    const reviewStatus = approval
+        ?? stringValue(data, "reviewStatus")
+        ?? stringValue(data, "requirementReviewStatus")
+        ?? stringValue(data, "removalReviewStatus")
+        ?? (data.nodeType === "ANSWER" ? "RESOLVED" : null);
+    const normalizedReviewStatus = ["accepted", "answered", "resolved"].includes(
+        reviewStatus?.toLowerCase() ?? "",
+    )
+        ? "approved"
+        : reviewStatus?.toLowerCase();
     const lifecycle = stringValue(data, "lifecycleStatus");
+    const sourceExcerpt = data.nodeType === "SOURCE"
+        ? stringValue(data, "originalRequest")
+        : null;
     const classificationClass = data.nodeType === "REQUIREMENT" && status
         ? `provenance-node--classification-${status.toLowerCase()}`
         : "";
+    const reviewClass = normalizedReviewStatus
+        ? `provenance-node--approval-${normalizedReviewStatus}`
+        : "";
+    const relationType = stringValue(data, "relationType");
+    const relationClass = data.nodeType === "RELATION" && relationType
+        ? `provenance-node--relation-${relationType.toLowerCase()}`
+        : "";
 
     return (
-        <div className={`provenance-node provenance-node--${typeLabel} ${classificationClass}`}>
-            <Handle type="target" position={Position.Left} />
+        <div className={`provenance-node provenance-node--${typeLabel} ${classificationClass} ${reviewClass} ${relationClass}`}>
+            <Handle type="target" position={Position.Top} id="target-top" />
+            <Handle type="target" position={Position.Right} id="target-right" />
+            <Handle type="target" position={Position.Bottom} id="target-bottom" />
+            <Handle type="target" position={Position.Left} id="target-left" />
             <div className="provenance-node__heading">
                 <span>{data.nodeType}</span>
-                {approval && <span className="provenance-node__approval">{approval}</span>}
+                {reviewStatus && (
+                    <span className="provenance-node__approval">{reviewStatus}</span>
+                )}
             </div>
             <strong>{data.label}</strong>
+            {data.nodeType === "ANSWER" && (
+                <span className="provenance-node__answer">
+                    {stringValue(data, "answer")}
+                </span>
+            )}
+            {sourceExcerpt && (
+                <span className="provenance-node__excerpt">{sourceExcerpt}</span>
+            )}
             {status && <span className="provenance-node__status">{status}</span>}
             {lifecycle && (
                 <span className="provenance-node__status">
                     Evidence: {lifecycle.toLowerCase().replace(/_/g, " ")}
                 </span>
             )}
-            <Handle type="source" position={Position.Right} />
+            <Handle type="source" position={Position.Top} id="source-top" />
+            <Handle type="source" position={Position.Right} id="source-right" />
+            <Handle type="source" position={Position.Bottom} id="source-bottom" />
+            <Handle type="source" position={Position.Left} id="source-left" />
         </div>
     );
 }
@@ -93,6 +141,8 @@ const nodeTypes: NodeTypes = {
     clarificationNode: GraphNodeCard,
     decisionNode: GraphNodeCard,
     scopeChangeNode: GraphNodeCard,
+    relationNode: GraphNodeCard,
+    answerNode: GraphNodeCard,
 };
 
 interface LoadedProjectData {
@@ -119,52 +169,318 @@ interface HistoryLoadError {
     message: string;
 }
 
-function makeFlowNodes(nodes: GraphNodeResponse[]): FlowNode[] {
-    const columnForType: Record<GraphNodeType, number> = {
-        SOURCE: 0,
-        REQUIREMENT: 1,
-        EVIDENCE: 2,
-        CLARIFICATION: 2,
-        DECISION: 3,
-        SCOPE_CHANGE: 1,
-    };
-    const rowByColumn = new Map<number, number>();
+type ProvenanceEdge = ProjectGraphResponse["edges"][number];
 
-    return nodes.map((node) => {
-        const column = columnForType[node.type];
-        const row = rowByColumn.get(column) ?? 0;
-        rowByColumn.set(column, row + 1);
-        const data: FlowNodeData = {
+function makeTreeGraph(graph: ProjectGraphResponse | null): TreeGraph {
+    if (!graph) {
+        return { projectId: "", nodes: [], edges: [] };
+    }
+
+    const nodes: TreeNode[] = graph.nodes.filter((node) => node.type !== "EVIDENCE");
+    const nodeById = new Map(nodes.map((node) => [node.id, node]));
+    const source = nodes.find((node) => node.type === "SOURCE");
+    const parented = new Set<string>();
+    const edges: ProvenanceEdge[] = [];
+
+    function connect(
+        parentId: string | undefined,
+        child: TreeNode,
+        relationType: string,
+        reason: string | null = null,
+        id = `tree-${child.id}`,
+    ) {
+        if (!parentId || parentId === child.id || parented.has(child.id)) {
+            return;
+        }
+        edges.push({
+            id,
+            source: parentId,
+            target: child.id,
+            relationType,
+            reason,
+        });
+        parented.add(child.id);
+    }
+
+    const requirements = nodes.filter((node) => node.type === "REQUIREMENT");
+    requirements.forEach((requirement) => {
+        connect(source?.id, requirement, "EXTRACTED_FROM");
+    });
+
+    nodes.filter((node) => node.type === "CLARIFICATION").forEach((clarification) => {
+        const relation = graph.edges.find((edge) =>
+            edge.relationType === "CLARIFIED_BY"
+            && edge.target === clarification.id
+            && nodeById.get(edge.source)?.type === "REQUIREMENT");
+        const requirementId = relation?.source
+            ?? stringValue(clarification.data, "requirementId")
+            ?? source?.id;
+        connect(
+            requirementId,
+            clarification,
+            relation?.relationType ?? "CLARIFIED_BY",
+            relation?.reason ?? null,
+        );
+    });
+
+    const resolvedAnswers = new Map<string, string>();
+    nodes.filter((node) => node.type === "CLARIFICATION").forEach((clarification) => {
+        const answer = stringValue(clarification.data, "answer");
+        const status = stringValue(clarification.data, "status")?.toUpperCase();
+        if (status !== "RESOLVED" || !answer?.trim()) {
+            return;
+        }
+
+        const answerNode: TreeNode = {
+            id: `answer-${clarification.id}`,
+            type: "ANSWER",
+            label: "Resolved answer",
+            data: {
+                answer,
+                reviewStatus: "RESOLVED",
+                clarificationId: clarification.id,
+            },
+        };
+        nodes.push(answerNode);
+        connect(clarification.id, answerNode, "ANSWERED_WITH");
+        resolvedAnswers.set(clarification.id, answerNode.id);
+    });
+
+    nodes.filter((node) => node.type === "DECISION").forEach((decision) => {
+        const clarificationId = stringValue(decision.data, "clarificationId");
+        const relation = graph.edges.find((edge) =>
+            edge.target === decision.id
+            && nodeById.get(edge.source)?.type === "CLARIFICATION");
+        connect(
+            (clarificationId && resolvedAnswers.get(clarificationId))
+                ?? clarificationId
+                ?? relation?.source
+                ?? source?.id,
+            decision,
+            "DECIDED_BY",
+            relation?.reason ?? null,
+        );
+    });
+
+    nodes.filter((node) => node.type === "SCOPE_CHANGE").forEach((change) => {
+        const relation = graph.edges.find((edge) =>
+            edge.source === change.id
+            && nodeById.get(edge.target)?.type === "REQUIREMENT");
+        connect(
+            relation?.target ?? source?.id,
+            change,
+            "SCOPE_CHANGE",
+            relation?.reason ?? null,
+        );
+    });
+
+    nodes.forEach((node) => {
+        if (node.type !== "SOURCE" && node.type !== "REQUIREMENT" && !parented.has(node.id)) {
+            connect(source?.id, node, node.type.toLowerCase());
+        }
+    });
+
+    const relationNodes: TreeNode[] = [];
+    graph.edges.forEach((edge) => {
+        const from = nodeById.get(edge.source);
+        const to = nodeById.get(edge.target);
+        if (
+            from?.type !== "REQUIREMENT"
+            || to?.type !== "REQUIREMENT"
+            || !["DEPENDS_ON", "CONFLICTS_WITH", "SUPERSEDES"].includes(edge.relationType)
+        ) {
+            return;
+        }
+
+        const relationNode: TreeNode = {
+            id: `relation-${edge.id}`,
+            type: "RELATION",
+            label: to.label,
+            data: {
+                relationType: edge.relationType,
+                targetId: to.id,
+                targetLabel: to.label,
+                reason: edge.reason,
+            },
+        };
+        relationNodes.push(relationNode);
+        connect(from.id, relationNode, edge.relationType, edge.reason, `tree-${relationNode.id}`);
+    });
+
+    nodes.push(...relationNodes);
+    return { projectId: graph.projectId, nodes, edges };
+}
+
+function makeFlowNodes(graph: TreeGraph): FlowNode[] {
+    const children = new Map<string, string[]>();
+    const childIds = new Set<string>();
+    graph.edges.forEach((edge) => {
+        children.set(edge.source, [...(children.get(edge.source) ?? []), edge.target]);
+        childIds.add(edge.target);
+    });
+
+    const positions = new Map<string, { x: number; y: number }>();
+    const visited = new Set<string>();
+    const root = graph.nodes.find((node) => node.type === "SOURCE")
+        ?? graph.nodes.find((node) => !childIds.has(node.id));
+    const rootChildren = root
+        ? children.get(root.id) ?? graph.nodes.filter((node) => node.id !== root.id).map((node) => node.id)
+        : [];
+    const rootRadius = Math.max(300, rootChildren.length * 270 / (2 * Math.PI));
+    const branchSpacing = 240;
+
+    function placeBranch(
+        nodeId: string,
+        angle: number,
+        sectorWidth: number,
+        depth: number,
+    ) {
+        if (visited.has(nodeId)) {
+            return;
+        }
+        visited.add(nodeId);
+        const radius = rootRadius + (depth - 1) * branchSpacing;
+        positions.set(nodeId, {
+            x: Math.cos(angle) * radius,
+            y: Math.sin(angle) * radius,
+        });
+
+        const descendants = children.get(nodeId) ?? [];
+        const branchWidth = sectorWidth * 0.72;
+        descendants.forEach((childId, index) => {
+            const childAngle = angle
+                + ((index + 0.5) / descendants.length - 0.5) * branchWidth;
+            placeBranch(
+                childId,
+                childAngle,
+                branchWidth / descendants.length,
+                depth + 1,
+            );
+        });
+    }
+
+    if (root) {
+        visited.add(root.id);
+        positions.set(root.id, { x: 0, y: 0 });
+        rootChildren.forEach((childId, index) => {
+            const angle = -Math.PI / 2 + (index * 2 * Math.PI) / rootChildren.length;
+            placeBranch(childId, angle, (2 * Math.PI) / rootChildren.length, 1);
+        });
+    }
+
+    const unplaced = graph.nodes.filter((node) => !visited.has(node.id));
+    unplaced.forEach((node, index) => {
+        const angle = -Math.PI / 2 + (index * 2 * Math.PI) / unplaced.length;
+        placeBranch(node.id, angle, (2 * Math.PI) / unplaced.length, 1);
+    });
+
+    return graph.nodes.map((node) => ({
+        id: node.id,
+        type: flowNodeType[node.type],
+        position: positions.get(node.id) ?? { x: 0, y: 0 },
+        data: {
             ...node.data,
             label: node.label,
             nodeType: node.type,
-        };
-        return {
-            id: node.id,
-            type: flowNodeType[node.type],
-            position: { x: 45 + column * 300, y: 40 + row * 170 },
-            data,
-            draggable: false,
-        };
-    });
+        },
+        draggable: true,
+        sourcePosition: Position.Bottom,
+        targetPosition: Position.Top,
+    }));
 }
 
-function makeFlowEdges(graph: ProjectGraphResponse | null): Edge[] {
-    if (!graph) {
-        return [];
+function getHandlePair(
+    source: { x: number; y: number },
+    target: { x: number; y: number },
+) {
+    const deltaX = target.x - source.x;
+    const deltaY = target.y - source.y;
+    if (Math.abs(deltaX) > Math.abs(deltaY)) {
+        return deltaX > 0
+            ? { source: "source-right", target: "target-left" }
+            : { source: "source-left", target: "target-right" };
     }
+    return deltaY > 0
+        ? { source: "source-bottom", target: "target-top" }
+        : { source: "source-top", target: "target-bottom" };
+}
 
-    return graph.edges.map((edge) => ({
-        id: edge.id,
-        source: edge.source,
-        target: edge.target,
-        type: "smoothstep",
-        label: edge.relationType.replaceAll("_", " "),
-        markerEnd: { type: MarkerType.ArrowClosed },
-        style: { stroke: "#9aa2b5", strokeWidth: 1.5 },
-        labelStyle: { fill: "#626b7d", fontSize: 10, fontWeight: 600 },
-        data: { reason: edge.reason, relationType: edge.relationType },
-    }));
+function nodeStatusColor(node: TreeNode | undefined): string | null {
+    if (!node) return null;
+    const status = (
+        stringValue(node.data, "approvalStatus")
+        ?? stringValue(node.data, "reviewStatus")
+        ?? stringValue(node.data, "removalReviewStatus")
+        ?? stringValue(node.data, "requirementReviewStatus")
+        ?? stringValue(node.data, "status")
+    )?.toUpperCase();
+
+    if (status === "APPROVED" || status === "ACCEPTED" || status === "ANSWERED" || status === "RESOLVED") {
+        return "var(--color-success-text)";
+    }
+    if (status === "REJECTED" || status === "DISMISSED") {
+        return "var(--color-danger-progress)";
+    }
+    if (status === "PENDING" || status === "OPEN") {
+        return "var(--color-muted)";
+    }
+    return null;
+}
+
+function makeFlowEdges(
+    graph: TreeGraph,
+    flowNodes: FlowNode[],
+    selectedEdgeId: string | null,
+): Edge[] {
+    const positions = new Map(
+        flowNodes.map((node) => [node.id, node.position]),
+    );
+    const nodeById = new Map(graph.nodes.map((node) => [node.id, node]));
+
+    return graph.edges.map((edge) => {
+        const selected = edge.id === selectedEdgeId;
+        const targetNode = nodeById.get(edge.target);
+        const statusColor = nodeStatusColor(targetNode);
+        const stroke = statusColor
+            ?? (edge.relationType === "CONFLICTS_WITH"
+                ? "var(--color-danger-progress)"
+                : edge.relationType === "CLARIFIED_BY"
+                    ? "var(--color-success-text)"
+                    : "var(--color-muted)");
+        const sourcePosition = positions.get(edge.source) ?? { x: 0, y: 0 };
+        const targetPosition = positions.get(edge.target) ?? { x: 0, y: 0 };
+        const handles = getHandlePair(sourcePosition, targetPosition);
+
+        return {
+            id: edge.id,
+            source: edge.source,
+            target: edge.target,
+            sourceHandle: handles.source,
+            targetHandle: handles.target,
+            type: "straight",
+            animated: true,
+            label: edge.relationType.toLowerCase().replaceAll("_", " "),
+            labelShowBg: true,
+            labelBgStyle: {
+                fill: "var(--color-surface)",
+                fillOpacity: 0.98,
+                stroke: "var(--color-border)",
+                strokeWidth: 1,
+            },
+            labelBgPadding: [7, 4] as [number, number],
+            labelBgBorderRadius: 4,
+            markerEnd: { type: MarkerType.ArrowClosed, color: stroke },
+            style: { stroke, strokeWidth: selected ? 3 : 2 },
+            labelStyle: {
+                fill: "var(--color-text)",
+                fontSize: 12,
+                fontWeight: 600,
+            },
+            interactionWidth: 24,
+            selectable: true,
+            data: { reason: edge.reason, relationType: edge.relationType },
+        };
+    });
 }
 
 function getNumber(data: Record<string, unknown>, key: string): number | null {
@@ -195,7 +511,7 @@ function describeVersion(
             (item) => item.id === node.id,
         );
         return requirement
-            ? `${requirement.title} · ${requirement.status} · ${requirement.approvalStatus}`
+            ? `${requirement.title}, ${requirement.status}, ${requirement.approvalStatus}`
             : "Not present in this version";
     }
     if (node.type === "EVIDENCE") {
@@ -218,7 +534,13 @@ function describeVersion(
             ? `${decision.approvalStatus}: ${decision.decisionText}`
             : "Not present in this version";
     }
-    return "Source request";
+    if (node.type === "SCOPE_CHANGE") {
+        const change = snapshot.scopeChanges?.find((item) => item.id === node.id);
+        return change
+            ? `${change.changeType}, ${change.reviewStatus}: ${change.title}`
+            : "Not present in this version";
+    }
+    return snapshot.originalRequest ?? "Source request";
 }
 
 function ProvenanceGraphPage() {
@@ -232,6 +554,9 @@ function ProvenanceGraphPage() {
     const [nodeHistory, setNodeHistory] = useState<LoadedNodeHistory | null>(null);
     const [historyError, setHistoryError] = useState<HistoryLoadError | null>(null);
     const [selectedNodeId, setSelectedNodeId] = useState<string | null>(null);
+    const [selectedEdgeId, setSelectedEdgeId] = useState<string | null>(null);
+    const [flowNodes, setFlowNodes, onNodesChange] = useNodesState<FlowNode>([]);
+    const flowInstanceRef = useRef<ReactFlowInstance<FlowNode, Edge> | null>(null);
 
     useEffect(() => {
         let active = true;
@@ -285,6 +610,7 @@ function ProvenanceGraphPage() {
                     ?? projectGraph.nodes[0]?.id
                     ?? null,
                 );
+                setSelectedEdgeId(null);
             })
             .catch((cause: unknown) => {
                 if (active) {
@@ -312,13 +638,44 @@ function ProvenanceGraphPage() {
     const projectDataLoading = Boolean(projectId)
         && activeProject === null
         && activeGraphError === null;
-    const flowNodes = useMemo(
-        () => makeFlowNodes(graph?.nodes ?? []),
-        [graph],
+    const treeGraph = useMemo(() => makeTreeGraph(graph), [graph]);
+    const layoutNodes = useMemo(() => makeFlowNodes(treeGraph), [treeGraph]);
+
+    useEffect(() => {
+        setFlowNodes(layoutNodes);
+    }, [layoutNodes, setFlowNodes]);
+
+    const displayedFlowNodes = flowNodes.length === layoutNodes.length
+        && flowNodes.every((node, index) => node.id === layoutNodes[index]?.id)
+        ? flowNodes
+        : layoutNodes;
+    const flowEdges = useMemo(
+        () => makeFlowEdges(treeGraph, displayedFlowNodes, selectedEdgeId),
+        [treeGraph, displayedFlowNodes, selectedEdgeId],
     );
-    const flowEdges = useMemo(() => makeFlowEdges(graph), [graph]);
-    const selectedNode = graph?.nodes.find((node) => node.id === selectedNodeId) ?? null;
-    const selectedNodeIdForHistory = selectedNode?.id ?? null;
+
+    useEffect(() => {
+        if (layoutNodes.length === 0 || !flowInstanceRef.current) return;
+        const frame = window.requestAnimationFrame(() => {
+            void flowInstanceRef.current?.fitView({ padding: 0.18, duration: 140 });
+        });
+        return () => window.cancelAnimationFrame(frame);
+    }, [layoutNodes]);
+    const selectedNode = treeGraph.nodes.find((node) => node.id === selectedNodeId) ?? null;
+    const selectedPersistedNode = selectedNode?.type === "ANSWER"
+        ? graph?.nodes.find((node) =>
+            node.id === stringValue(selectedNode.data, "clarificationId")) ?? null
+        : selectedNode && selectedNode.type !== "RELATION"
+            ? graph?.nodes.find((node) => node.id === selectedNode.id) ?? null
+            : null;
+    const selectedEdge = treeGraph.edges.find((edge) => edge.id === selectedEdgeId) ?? null;
+    const selectedEdgeSource = selectedEdge
+        ? treeGraph.nodes.find((node) => node.id === selectedEdge.source)
+        : null;
+    const selectedEdgeTarget = selectedEdge
+        ? treeGraph.nodes.find((node) => node.id === selectedEdge.target)
+        : null;
+    const selectedNodeIdForHistory = selectedPersistedNode?.id ?? null;
 
     useEffect(() => {
         if (!projectId || !selectedNodeIdForHistory || versions.length === 0) {
@@ -361,6 +718,20 @@ function ProvenanceGraphPage() {
     const evidenceRecord = selectedNode?.type === "EVIDENCE"
         ? evidence.find((item) => item.id === selectedNode.id)
         : undefined;
+    const citationEvidence = selectedNode
+        ? evidence.filter((item) => {
+            if (selectedNode.type === "EVIDENCE") {
+                return item.id === selectedNode.id;
+            }
+            if (selectedNode.type === "REQUIREMENT") {
+                return item.requirementId === selectedNode.id;
+            }
+            if (selectedNode.type === "SCOPE_CHANGE") {
+                return item.scopeChangeId === selectedNode.id;
+            }
+            return false;
+        }).slice(0, 1)
+        : [];
     const selectedText = evidenceRecord?.sourceText
         ?? (selectedNode ? stringValue(selectedNode.data, "sourceText") : null);
     const startOffset = evidenceRecord?.startOffset
@@ -371,7 +742,7 @@ function ProvenanceGraphPage() {
         ? sourceExcerpt(originalRequest, startOffset, endOffset)
         : null;
     const connectedEdges = selectedNode
-        ? (graph?.edges ?? []).filter((edge) =>
+        ? treeGraph.edges.filter((edge) =>
             edge.source === selectedNode.id || edge.target === selectedNode.id)
         : [];
     const currentHistory = nodeHistory?.projectId === projectId
@@ -383,6 +754,7 @@ function ProvenanceGraphPage() {
         ? historyError.message
         : null;
     const historyLoading = Boolean(selectedNode)
+        && Boolean(selectedPersistedNode)
         && versions.length > 0
         && currentHistory.length === 0
         && currentHistoryError === null;
@@ -395,9 +767,8 @@ function ProvenanceGraphPage() {
         <div className="provenance-page">
             <header className="provenance-page__header">
                 <div>
-                    <p className="provenance-page__eyebrow">TRACEABILITY</p>
                     <h1>Provenance graph</h1>
-                    <p className="provenance-page__description">
+                    <p className="provenance-page__description type-lead">
                         See how persisted requirements connect to source evidence,
                         clarifications, and decisions.
                     </p>
@@ -453,30 +824,52 @@ function ProvenanceGraphPage() {
                     <div className="provenance-summary">
                         <div>
                             <strong>{project?.name ?? "Project"}</strong>
-                            <span>{graph.nodes.length} nodes · {graph.edges.length} relationships</span>
+                            <span>
+                                {treeGraph.nodes.filter((node) => node.type === "REQUIREMENT").length}
+                                {" features · "}
+                                {treeGraph.edges.length} branches
+                            </span>
                         </div>
                         <div className="provenance-legend" aria-label="Graph legend">
-                            <span><i className="legend-dot legend-dot--explicit" /> Explicit</span>
-                            <span><i className="legend-dot legend-dot--inferred" /> Inferred</span>
-                            <span><i className="legend-dot legend-dot--evidence" /> Evidence</span>
+                            <span><i className="legend-dot legend-dot--approved" /> Approved</span>
+                            <span><i className="legend-dot legend-dot--pending" /> Pending</span>
+                            <span><i className="legend-dot legend-dot--rejected" /> Rejected</span>
                         </div>
                     </div>
                     <div className="provenance-workspace">
                         <section className="provenance-canvas" aria-label="Project provenance graph">
-                            {graph.nodes.length > 0 ? (
+                            {treeGraph.nodes.length > 0 ? (
                                 <ReactFlow
-                                    nodes={flowNodes}
+                                    nodes={displayedFlowNodes}
                                     edges={flowEdges}
                                     nodeTypes={nodeTypes}
-                                    onNodeClick={(_, node) => setSelectedNodeId(node.id)}
+                                    onNodesChange={onNodesChange}
+                                    onInit={(instance) => {
+                                        flowInstanceRef.current = instance;
+                                        requestAnimationFrame(() => {
+                                            void instance.fitView({ padding: 0.18, duration: 140 });
+                                        });
+                                    }}
+                                    onNodeClick={(_, node) => {
+                                        setSelectedNodeId(node.id);
+                                        setSelectedEdgeId(null);
+                                    }}
+                                    onEdgeClick={(_, edge) => {
+                                        setSelectedNodeId(null);
+                                        setSelectedEdgeId(edge.id);
+                                    }}
                                     fitView
                                     fitViewOptions={{ padding: 0.18 }}
                                     minZoom={0.25}
                                     maxZoom={1.5}
-                                    nodesDraggable={false}
+                                    nodesDraggable
+                                    nodesConnectable={false}
+                                    edgesReconnectable={false}
+                                    nodesFocusable
+                                    edgesFocusable
                                     elementsSelectable
                                 >
-                                    <Background color="#e8eaf0" gap={22} size={1} />
+                                    <Background color="var(--color-border)" gap={22} size={1} />
                                     <Controls position="bottom-left" />
                                 </ReactFlow>
                             ) : (
@@ -486,8 +879,55 @@ function ProvenanceGraphPage() {
                             )}
                         </section>
 
-                        <aside className="evidence-inspector" aria-label="Evidence inspector">
-                            {selectedNode ? (
+                        <aside className="evidence-inspector" aria-label="Provenance inspector">
+                            {selectedEdge ? (
+                                <>
+                                    <div className="inspector-heading">
+                                        <span>Relationship</span>
+                                        <h2>{selectedEdge.relationType.replaceAll("_", " ")}</h2>
+                                    </div>
+                                    <InspectorField
+                                        label="From"
+                                        value={selectedEdgeSource
+                                            ? `${selectedEdgeSource.label} (${selectedEdgeSource.type.toLowerCase()})`
+                                            : selectedEdge.source}
+                                    />
+                                    <InspectorField
+                                        label="To"
+                                        value={selectedEdgeTarget
+                                            ? `${selectedEdgeTarget.label} (${selectedEdgeTarget.type.toLowerCase()})`
+                                            : selectedEdge.target}
+                                    />
+                                    <InspectorField
+                                        label="Reason"
+                                        value={selectedEdge.reason}
+                                    />
+                                    <div className="inspector-section edge-inspector__actions">
+                                        {selectedEdgeSource && (
+                                            <button
+                                                type="button"
+                                                onClick={() => {
+                                                    setSelectedEdgeId(null);
+                                                    setSelectedNodeId(selectedEdgeSource.id);
+                                                }}
+                                            >
+                                                Inspect source node
+                                            </button>
+                                        )}
+                                        {selectedEdgeTarget && (
+                                            <button
+                                                type="button"
+                                                onClick={() => {
+                                                    setSelectedEdgeId(null);
+                                                    setSelectedNodeId(selectedEdgeTarget.id);
+                                                }}
+                                            >
+                                                Inspect target node
+                                            </button>
+                                        )}
+                                    </div>
+                                </>
+                            ) : selectedNode ? (
                                 <>
                                     <div className="inspector-heading">
                                         <span>{selectedNode.type}</span>
@@ -507,6 +947,23 @@ function ProvenanceGraphPage() {
                                                 label="Approval"
                                                 value={stringValue(selectedNode.data, "approvalStatus")}
                                             />
+                                            {citationEvidence.length > 0 && (
+                                                <div className="inspector-section">
+                                                    <h3>Source citations</h3>
+                                                    <ul className="citation-list">
+                                                        {citationEvidence.map((item) => (
+                                                            <li key={item.id}>
+                                                                <blockquote className="evidence-quote">
+                                                                    {item.sourceText}
+                                                                </blockquote>
+                                                                <span className="evidence-offset">
+                                                                    Source offsets: {item.startOffset ?? "—"}–{item.endOffset ?? "—"}
+                                                                </span>
+                                                            </li>
+                                                        ))}
+                                                    </ul>
+                                                </div>
+                                            )}
                                         </>
                                     )}
                                     {selectedNode.type === "EVIDENCE" && (
@@ -569,6 +1026,93 @@ function ProvenanceGraphPage() {
                                             />
                                         </>
                                     )}
+                                    {selectedNode.type === "SCOPE_CHANGE" && (
+                                        <>
+                                            <InspectorField
+                                                label="Change type"
+                                                value={stringValue(selectedNode.data, "changeType")}
+                                            />
+                                            <InspectorField
+                                                label="Description"
+                                                value={stringValue(selectedNode.data, "description")}
+                                            />
+                                            <InspectorField
+                                                label="Review status"
+                                                value={stringValue(selectedNode.data, "reviewStatus")}
+                                            />
+                                            <InspectorField
+                                                label="Requirement review"
+                                                value={stringValue(selectedNode.data, "requirementReviewStatus")}
+                                            />
+                                            <InspectorField
+                                                label="Removal review"
+                                                value={stringValue(selectedNode.data, "removalReviewStatus")}
+                                            />
+                                            <InspectorField
+                                                label="Client request"
+                                                value={stringValue(selectedNode.data, "newClientRequest")}
+                                            />
+                                            {citationEvidence.length > 0 && (
+                                                <div className="inspector-section">
+                                                    <h3>Source citations</h3>
+                                                    <ul className="citation-list">
+                                                        {citationEvidence.map((item) => (
+                                                            <li key={item.id}>
+                                                                <blockquote className="evidence-quote">
+                                                                    {item.sourceText}
+                                                                </blockquote>
+                                                                <span className="evidence-offset">
+                                                                    Source offsets: {item.startOffset ?? "—"}–{item.endOffset ?? "—"}
+                                                                </span>
+                                                            </li>
+                                                        ))}
+                                                    </ul>
+                                                </div>
+                                            )}
+                                        </>
+                                    )}
+                                    {selectedNode.type === "RELATION" && (
+                                        <>
+                                            <InspectorField
+                                                label="Relationship"
+                                                value={stringValue(selectedNode.data, "relationType")
+                                                    ?.replaceAll("_", " ") ?? null}
+                                            />
+                                            <InspectorField
+                                                label="Related feature"
+                                                value={stringValue(selectedNode.data, "targetLabel")}
+                                            />
+                                            <InspectorField
+                                                label="Reason"
+                                                value={stringValue(selectedNode.data, "reason")}
+                                            />
+                                            <div className="inspector-section edge-inspector__actions">
+                                                <button
+                                                    type="button"
+                                                    onClick={() => {
+                                                        setSelectedEdgeId(null);
+                                                        setSelectedNodeId(
+                                                            stringValue(selectedNode.data, "targetId"),
+                                                        );
+                                                    }}
+                                                >
+                                                    Inspect related feature
+                                                </button>
+                                            </div>
+                                        </>
+                                    )}
+                                    {selectedNode.type === "ANSWER" && (
+                                        <>
+                                            <InspectorField
+                                                label="Resolved answer"
+                                                value={stringValue(selectedNode.data, "answer")}
+                                            />
+                                            <InspectorField
+                                                label="Status"
+                                                value={stringValue(selectedNode.data, "reviewStatus")}
+                                            />
+                                        </>
+                                    )}
 
                                     {connectedEdges.length > 0 && (
                                         <div className="inspector-section">
@@ -576,7 +1120,16 @@ function ProvenanceGraphPage() {
                                             <ul className="provenance-links">
                                                 {connectedEdges.map((edge) => (
                                                     <li key={edge.id}>
-                                                        <strong>{edge.relationType.replaceAll("_", " ")}</strong>
+                                                        <button
+                                                            type="button"
+                                                            className="provenance-link-button"
+                                                            onClick={() => {
+                                                                setSelectedNodeId(null);
+                                                                setSelectedEdgeId(edge.id);
+                                                            }}
+                                                        >
+                                                            {edge.relationType.replaceAll("_", " ")}
+                                                        </button>
                                                         {edge.reason && <span>{edge.reason}</span>}
                                                     </li>
                                                 ))}
@@ -588,7 +1141,11 @@ function ProvenanceGraphPage() {
                                         <h3 className="history-title">
                                             <GitBranch size={15} /> Version history
                                         </h3>
-                                        {historyLoading ? (
+                                        {selectedNode.type === "RELATION" ? (
+                                            <p className="inspector-muted">
+                                                This relationship is shown between its source feature and related feature.
+                                            </p>
+                                        ) : historyLoading ? (
                                             <p className="inspector-muted">Loading history…</p>
                                         ) : currentHistoryError ? (
                                             <p className="inspector-error">{currentHistoryError}</p>
@@ -605,7 +1162,12 @@ function ProvenanceGraphPage() {
                                                                 <strong>
                                                                     {version.changeSummary ?? "Brief updated"}
                                                                 </strong>
-                                                                <span>{describeVersion(selectedNode, version)}</span>
+                                                                {selectedPersistedNode && (
+                                                                    <span>{describeVersion(selectedPersistedNode, version)}</span>
+                                                                )}
+                                                                <time dateTime={version.createdAt}>
+                                                                    {new Date(version.createdAt).toLocaleString()}
+                                                                </time>
                                                             </div>
                                                         </li>
                                                     ))}
@@ -618,7 +1180,7 @@ function ProvenanceGraphPage() {
                             ) : (
                                 <div className="inspector-empty">
                                     <CircleHelp size={20} />
-                                    <p>Select a node to inspect its evidence and history.</p>
+                                    <p>Select a node or relationship to inspect its details, citations, and version history.</p>
                                 </div>
                             )}
                         </aside>

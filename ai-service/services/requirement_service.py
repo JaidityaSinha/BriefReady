@@ -25,26 +25,28 @@ def analyze_with_ai(project_request):
     {project_request}
 
     Rules:
-    1. Identify explicit requirements directly stated by the client.
-    2. Identify inferred requirements separately.
-    3. Never present inferred requirements as confirmed.
-    4. Identify unclear statements and classify them as UNCLEAR.
-    5. Evidence must be an exact quotation from the original request.
-    6. Provide the shortest exact phrase that supports each requirement.
-    7. Never use the entire sentence if a shorter phrase is sufficient.
-    8. For inferred requirements, provide evidence only when the original text genuinely supports the inference.
-    9. Never invent, paraphrase or modify evidence.
-    10. Do not generate temporary IDs or character offsets. Python generates them.
-    11. Identify ambiguities and explain why each phrase is unclear.
-    12. Identify missing decisions requiring client clarification.
-    13. Detect conflicts only when requirements genuinely contradict each other.
-    14. Suggest relevant and realistic project deliverables.
-    15. Do not invent client decisions, technologies, payment gateways or implementation choices.
-    16. Keep inferred requirements conservative and relevant.
-    17. Return empty arrays when no items are found.
-    18. Return all field names exactly as defined in the required JSON schema.
-    19. Return valid JSON matching the required schema.
-    20. In basedOn, provide requirement IDs or exact requirement titles.
+    1. Assign a concise projectTitle of no more than 10 words.
+    2. Keep projectTitle distinct from projectOverview: it is a short name, not a summary.
+    3. Identify explicit requirements directly stated by the client.
+    4. Identify inferred requirements separately.
+    5. Never present inferred requirements as confirmed.
+    6. Identify unclear statements and classify them as UNCLEAR.
+    7. Evidence must be an exact quotation from the original request.
+    8. Provide the shortest exact phrase that supports each requirement.
+    9. Never use the entire sentence if a shorter phrase is sufficient.
+    10. For inferred requirements, provide evidence only when the original text genuinely supports the inference.
+    11. Never invent, paraphrase or modify evidence.
+    12. Do not generate temporary IDs or character offsets. Python generates them.
+    13. Identify ambiguities and explain why each phrase is unclear.
+    14. Identify missing decisions requiring client clarification.
+    15. Detect conflicts only when requirements genuinely contradict each other.
+    16. Suggest relevant and realistic project deliverables.
+    17. Do not invent client decisions, technologies, payment gateways or implementation choices.
+    18. Keep inferred requirements conservative and relevant.
+    19. Return empty arrays when no items are found.
+    20. Return all field names exactly as defined in the required JSON schema.
+    21. Return valid JSON matching the required schema.
+    22. In basedOn, provide requirement IDs or exact requirement titles.
     """
     response = client.chat.completions.create(
         model=MODEL_NAME,

@@ -51,15 +51,11 @@
 }
 
 .brief-project-picker {
-    display: grid;
-    gap: 5px;
-    min-width: 210px;
-    color: var(--color-muted);
-    font-size: var(--font-size-meta);
-    font-weight: var(--font-weight-semibold);
+    width: 250px;
+    min-width: 0;
+    max-width: 100%;
 }
 
-.brief-project-picker select,
 .brief-analysis-panel textarea,
 .brief-edit-form input,
 .brief-edit-form textarea,
@@ -74,13 +70,6 @@
     outline: none;
 }
 
-.brief-project-picker select {
-    min-height: 37px;
-    padding: 0 10px;
-    font-size: var(--font-size-label);
-}
-
-.brief-project-picker select:focus,
 .brief-analysis-panel textarea:focus,
 .brief-edit-form input:focus,
 .brief-edit-form textarea:focus,
@@ -259,7 +248,7 @@
 .brief-requirement-list,
 .brief-clarification-list {
     display: grid;
-    gap: 13px;
+    gap: var(--space-card-gap);
 }
 
 .brief-requirement-group > h3 {
@@ -867,7 +856,6 @@
 }
 
 :root[data-theme="dark"] .project-brief-page :is(
-    .brief-project-picker select,
     .brief-analysis-panel textarea,
     .brief-edit-form input,
     .brief-edit-form textarea,

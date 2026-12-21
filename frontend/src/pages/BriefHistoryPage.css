@@ -27,28 +27,9 @@
 }
 
 .history-project-picker {
-    display: grid;
-    gap: 5px;
     width: 250px;
     min-width: 0;
     flex-shrink: 0;
-    color: var(--color-muted);
-    font-size: var(--font-size-meta);
-    font-weight: var(--font-weight-semibold);
-}
-
-.history-project-picker select {
-    width: 100%;
-    min-width: 0;
-    max-width: 100%;
-    min-height: 38px;
-    padding: 0 10px;
-    border: 1px solid var(--color-border);
-    border-radius: 7px;
-    background: white;
-    color: var(--color-text);
-    font-size: var(--font-size-label);
-    text-overflow: ellipsis;
 }
 
 .history-alert {
@@ -406,7 +387,6 @@
 }
 
 :root[data-theme="dark"] .brief-history-page :is(
-    .history-project-picker select,
     .history-workspace,
     .history-version-list,
     .history-version-item,

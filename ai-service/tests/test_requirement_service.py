@@ -14,6 +14,7 @@ from services.scope_drift_service import analyze_scope_drift
 class RequirementServiceTests(unittest.TestCase):
     def test_analysis_uses_completion_budget_and_returns_required_fields(self):
         response_data = {
+            "projectTitle": "Online Store",
             "projectOverview": "Build an online store.",
             "requirements": [
                 {
@@ -50,6 +51,7 @@ class RequirementServiceTests(unittest.TestCase):
         )
         self.assertEqual(
             {
+                "projectTitle",
                 "projectOverview",
                 "requirements",
                 "ambiguities",

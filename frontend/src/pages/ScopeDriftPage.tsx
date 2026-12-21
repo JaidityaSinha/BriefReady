@@ -8,6 +8,7 @@ import {
     reviewScopeChange,
 } from "../services/projectApi";
 import Magnetic from "../components/ui/Magnetic";
+import ProjectSelector from "../components/ui/ProjectSelector";
 import Skeleton from "../components/ui/Skeleton";
 import { useSearchParams } from "react-router-dom";
 import type { ProjectSummary, ScopeChangeResponse } from "../types/api";
@@ -166,21 +167,15 @@ function ScopeDriftPage() {
                         detected change stays a proposal until a person reviews it.
                     </p>
                 </div>
-                <label className="scope-project-picker">
-                    <span>Project</span>
-                    <select
-                        value={projectId}
-                        onChange={(event) => selectProject(event.target.value)}
-                        disabled={projectsLoading || projects.length === 0}
-                    >
-                        {projects.length === 0 && <option value="">No projects</option>}
-                        {projects.map((project) => (
-                            <option key={project.id} value={project.id}>
-                                {project.name}
-                            </option>
-                        ))}
-                    </select>
-                </label>
+                <ProjectSelector
+                    className="scope-project-picker"
+                    label="Project"
+                    options={projects}
+                    value={projectId}
+                    placeholder="No projects"
+                    onChange={selectProject}
+                    disabled={projectsLoading || projects.length === 0}
+                />
             </header>
 
             {error && (

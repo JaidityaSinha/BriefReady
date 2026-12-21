@@ -69,7 +69,7 @@
 .overview-metrics {
     display: grid;
     grid-template-columns: repeat(4, minmax(0, 1fr));
-    gap: 13px;
+    gap: var(--space-card-gap);
     margin-top: 18px;
 }
 

@@ -27,23 +27,9 @@
 }
 
 .provenance-project-picker {
-    display: grid;
-    gap: 6px;
-    min-width: 240px;
-    color: var(--color-muted);
-    font-size: var(--font-size-label);
-    font-weight: var(--font-weight-semibold);
-}
-
-.provenance-project-picker select {
-    width: 100%;
-    min-height: 40px;
-    padding: 0 34px 0 12px;
-    border: 1px solid var(--color-border);
-    border-radius: 8px;
-    background: white;
-    color: var(--color-text);
-    font-size: var(--font-size-label);
+    width: 250px;
+    min-width: 0;
+    flex-shrink: 0;
 }
 
 .provenance-summary {
@@ -148,10 +134,6 @@
 
 .provenance-canvas .react-flow__edge {
     cursor: pointer;
-}
-
-.provenance-canvas .react-flow__edge.animated path {
-    animation-duration: 1.2s;
 }
 
 .provenance-canvas .react-flow__controls {
@@ -625,7 +607,6 @@
 }
 
 :root[data-theme="dark"] .provenance-page :is(
-    .provenance-project-picker select,
     .provenance-summary,
     .provenance-workspace,
     .provenance-canvas,
@@ -752,8 +733,3 @@
     }
 }
 
-@media (prefers-reduced-motion: reduce) {
-    .provenance-canvas .react-flow__edge.animated path {
-        animation: none !important;
-    }
-}

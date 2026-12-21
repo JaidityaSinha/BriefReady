@@ -16,6 +16,7 @@ import {
 import "@xyflow/react/dist/style.css";
 import { AlertCircle, CircleHelp, GitBranch } from "lucide-react";
 import { Link, useSearchParams } from "react-router-dom";
+import ProjectSelector from "../components/ui/ProjectSelector";
 import {
     getApiErrorMessage,
     getProjectEvidence,
@@ -33,6 +34,7 @@ import type {
     ProjectGraphResponse,
     ProjectSummary,
 } from "../types/api";
+import { getLastOpenedProjectId } from "../utils/projectSelection";
 import "./ProvenanceGraphPage.css";
 
 type FlowNodeData = Record<string, unknown> & {
@@ -54,6 +56,21 @@ interface TreeGraph {
 const EMPTY_EVIDENCE: EvidenceResponse[] = [];
 const EMPTY_VERSIONS: BriefVersionSummary[] = [];
 
+function getMostRecentlyModifiedProjectId(projects: ProjectSummary[]): string | null {
+    let mostRecentProject: ProjectSummary | null = null;
+    let mostRecentTimestamp = Number.NEGATIVE_INFINITY;
+
+    for (const project of projects) {
+        const updatedAt = Date.parse(project.updatedAt);
+        if (Number.isFinite(updatedAt) && updatedAt > mostRecentTimestamp) {
+            mostRecentProject = project;
+            mostRecentTimestamp = updatedAt;
+        }
+    }
+
+    return mostRecentProject?.id ?? projects[0]?.id ?? null;
+}
+
 const flowNodeType: Record<GraphNodeType | "RELATION" | "ANSWER", string> = {
     SOURCE: "sourceNode",
     REQUIREMENT: "requirementNode",
@@ -68,6 +85,50 @@ const flowNodeType: Record<GraphNodeType | "RELATION" | "ANSWER", string> = {
 function stringValue(data: Record<string, unknown>, key: string): string | null {
     const value = data[key];
     return typeof value === "string" ? value : null;
+}
+
+function centerWorkspaceInViewport(workspace: HTMLElement | null): void {
+    if (!workspace) return;
+
+    const scrollRoot = document.scrollingElement;
+    const scrollTop = scrollRoot?.scrollTop ?? window.scrollY;
+    const topbarHeight = document.querySelector<HTMLElement>(".topbar")
+        ?.getBoundingClientRect().height ?? 0;
+    const availableHeight = window.innerHeight - topbarHeight;
+    const centeredTop = Math.max(
+        topbarHeight + 8,
+        topbarHeight + (availableHeight - workspace.getBoundingClientRect().height) / 2,
+    );
+    const target = Math.max(
+        0,
+        scrollTop + workspace.getBoundingClientRect().top - centeredTop,
+    );
+
+    if (scrollRoot) {
+        scrollRoot.scrollTo({ top: target, behavior: "auto" });
+    } else {
+        window.scrollTo({ top: target, behavior: "auto" });
+    }
+}
+
+function centerFlowOnOriginalRequest(
+    instance: ReactFlowInstance<FlowNode, Edge>,
+    nodes: FlowNode[],
+): void {
+    const sourceNode = nodes.find((node) => node.data.nodeType === "SOURCE");
+    if (!sourceNode) {
+        void instance.fitView({ padding: 0.18, duration: 180 });
+        return;
+    }
+
+    const measuredNode = instance.getNode(sourceNode.id);
+    const width = measuredNode?.width ?? 300;
+    const height = measuredNode?.height ?? 120;
+    void instance.setCenter(
+        sourceNode.position.x + width / 2,
+        sourceNode.position.y + height / 2,
+        { zoom: 0.25, duration: 180 },
+    );
 }
 
 function GraphNodeCard({ data }: NodeComponentProps) {
@@ -458,7 +519,6 @@ function makeFlowEdges(
             sourceHandle: handles.source,
             targetHandle: handles.target,
             type: "straight",
-            animated: true,
             label: edge.relationType.toLowerCase().replaceAll("_", " "),
             labelShowBg: true,
             labelBgStyle: {
@@ -557,6 +617,7 @@ function ProvenanceGraphPage() {
     const [selectedEdgeId, setSelectedEdgeId] = useState<string | null>(null);
     const [flowNodes, setFlowNodes, onNodesChange] = useNodesState<FlowNode>([]);
     const flowInstanceRef = useRef<ReactFlowInstance<FlowNode, Edge> | null>(null);
+    const workspaceRef = useRef<HTMLDivElement>(null);
 
     useEffect(() => {
         let active = true;
@@ -565,6 +626,18 @@ function ProvenanceGraphPage() {
                 if (active) {
                     setProjects(result);
                     setProjectError(null);
+                    const lastOpenedProjectId = getLastOpenedProjectId();
+                    const defaultProjectId = result.some(
+                        (project) => project.id === lastOpenedProjectId,
+                    )
+                        ? lastOpenedProjectId
+                        : getMostRecentlyModifiedProjectId(result);
+                    setSearchParams((current) => {
+                        if (current.get("projectId") || !defaultProjectId) return current;
+                        const next = new URLSearchParams(current);
+                        next.set("projectId", defaultProjectId);
+                        return next;
+                    }, { replace: true });
                 }
             })
             .catch((cause: unknown) => {
@@ -581,7 +654,7 @@ function ProvenanceGraphPage() {
         return () => {
             active = false;
         };
-    }, []);
+    }, [setSearchParams]);
 
     useEffect(() => {
         if (!projectId) {
@@ -629,6 +702,7 @@ function ProvenanceGraphPage() {
     const activeProject = loadedProject?.projectId === projectId
         ? loadedProject
         : null;
+    const activeProjectId = activeProject?.projectId;
     const graph = activeProject?.graph ?? null;
     const evidence = activeProject?.evidence ?? EMPTY_EVIDENCE;
     const versions = activeProject?.versions ?? EMPTY_VERSIONS;
@@ -638,6 +712,15 @@ function ProvenanceGraphPage() {
     const projectDataLoading = Boolean(projectId)
         && activeProject === null
         && activeGraphError === null;
+
+    useEffect(() => {
+        if (!activeProjectId) return;
+        const frame = window.requestAnimationFrame(() => {
+            centerWorkspaceInViewport(workspaceRef.current);
+        });
+        return () => window.cancelAnimationFrame(frame);
+    }, [activeProjectId]);
+
     const treeGraph = useMemo(() => makeTreeGraph(graph), [graph]);
     const layoutNodes = useMemo(() => makeFlowNodes(treeGraph), [treeGraph]);
 
@@ -657,7 +740,8 @@ function ProvenanceGraphPage() {
     useEffect(() => {
         if (layoutNodes.length === 0 || !flowInstanceRef.current) return;
         const frame = window.requestAnimationFrame(() => {
-            void flowInstanceRef.current?.fitView({ padding: 0.18, duration: 140 });
+            const instance = flowInstanceRef.current;
+            if (instance) centerFlowOnOriginalRequest(instance, layoutNodes);
         });
         return () => window.cancelAnimationFrame(frame);
     }, [layoutNodes]);
@@ -773,19 +857,14 @@ function ProvenanceGraphPage() {
                         clarifications, and decisions.
                     </p>
                 </div>
-                <label className="provenance-project-picker">
-                    <span>Project</span>
-                    <select
-                        value={projectId}
-                        onChange={(event) => selectProject(event.target.value)}
-                        disabled={projectsLoading || projects.length === 0}
-                    >
-                        <option value="">Select a project</option>
-                        {projects.map((item) => (
-                            <option key={item.id} value={item.id}>{item.name}</option>
-                        ))}
-                    </select>
-                </label>
+                <ProjectSelector
+                    className="provenance-project-picker"
+                    label="Project"
+                    options={projects}
+                    value={projectId}
+                    onChange={selectProject}
+                    disabled={projectsLoading || projects.length === 0}
+                />
             </header>
 
             {projectError && (
@@ -836,7 +915,7 @@ function ProvenanceGraphPage() {
                             <span><i className="legend-dot legend-dot--rejected" /> Rejected</span>
                         </div>
                     </div>
-                    <div className="provenance-workspace">
+                    <div className="provenance-workspace" ref={workspaceRef}>
                         <section className="provenance-canvas" aria-label="Project provenance graph">
                             {treeGraph.nodes.length > 0 ? (
                                 <ReactFlow
@@ -847,7 +926,8 @@ function ProvenanceGraphPage() {
                                     onInit={(instance) => {
                                         flowInstanceRef.current = instance;
                                         requestAnimationFrame(() => {
-                                            void instance.fitView({ padding: 0.18, duration: 140 });
+                                            centerWorkspaceInViewport(workspaceRef.current);
+                                            centerFlowOnOriginalRequest(instance, displayedFlowNodes);
                                         });
                                     }}
                                     onNodeClick={(_, node) => {
@@ -858,8 +938,6 @@ function ProvenanceGraphPage() {
                                         setSelectedNodeId(null);
                                         setSelectedEdgeId(edge.id);
                                     }}
-                                    fitView
-                                    fitViewOptions={{ padding: 0.18 }}
                                     minZoom={0.25}
                                     maxZoom={1.5}
                                     nodesDraggable

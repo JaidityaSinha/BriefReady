@@ -11,6 +11,8 @@ import java.util.List;
 @Builder
 public class AnalysisResponseDTO {
 
+    private String projectTitle;
+
     private String projectOverview;
 
     private List<RequirementAnalysisDTO> requirements;

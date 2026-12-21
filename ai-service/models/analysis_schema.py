@@ -53,6 +53,7 @@ class Relationship(BaseModel):
 
 class AnalysisResponse(BaseModel):
     model_config = {"extra": "forbid"}
+    projectTitle: str
     projectOverview: str
     requirements: List[Requirement]
     ambiguities: List[Ambiguity]

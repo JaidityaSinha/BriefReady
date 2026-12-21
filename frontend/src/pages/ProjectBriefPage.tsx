@@ -22,6 +22,7 @@ import {
 import { Link, useSearchParams } from "react-router-dom";
 import HoldToConfirmButton from "../components/ui/HoldToConfirmButton";
 import Magnetic from "../components/ui/Magnetic";
+import ProjectSelector from "../components/ui/ProjectSelector";
 import Skeleton from "../components/ui/Skeleton";
 import {
     answerClarification,
@@ -52,6 +53,7 @@ import type {
     RequirementResponse,
     ScopeChangeResponse,
 } from "../types/api";
+import { shortProjectTitle } from "../utils/projectTitle";
 import "./ProjectBriefPage.css";
 
 interface BriefData {
@@ -938,21 +940,15 @@ function ProjectBriefPage() {
                     <p className="type-lead">Separate explicit source text, AI inferences, and client approval status.</p>
                 </div>
                 <div className="brief-header-controls">
-                    <label className="brief-project-picker">
-                        <span>Open project</span>
-                        <select
-                            value={projectId}
-                            onChange={(event) => selectProject(event.target.value)}
-                            disabled={projectsLoading}
-                        >
-                            <option value="">Select a project</option>
-                            {projects.map((project) => (
-                                <option key={project.id} value={project.id}>
-                                    {project.name}
-                                </option>
-                            ))}
-                        </select>
-                    </label>
+                    <ProjectSelector
+                        className="brief-project-picker"
+                        label="Open project"
+                        options={projects}
+                        value={projectId}
+                        includePlaceholder
+                        onChange={selectProject}
+                        disabled={projectsLoading}
+                    />
                     {projectId && (
                         <Link
                             className="brief-button brief-button--quiet"
@@ -1038,7 +1034,9 @@ function ProjectBriefPage() {
                 <div className="brief-content">
                     <section className="brief-project-summary">
                         <div>
-                            <h2>{data.project.name}</h2>
+                            <h2 title={data.project.name}>
+                                {shortProjectTitle(data.project.name)}
+                            </h2>
                             <p className="type-body">
                                 {data.snapshot?.projectOverview ?? "Overview not available."}
                             </p>

@@ -27,28 +27,9 @@
 }
 
 .scope-project-picker {
-    display: grid;
     flex-shrink: 0;
-    gap: 6px;
     width: 250px;
     min-width: 0;
-    color: var(--color-muted);
-    font-size: var(--font-size-label);
-    font-weight: var(--font-weight-semibold);
-}
-
-.scope-project-picker select {
-    width: 100%;
-    min-width: 0;
-    max-width: 100%;
-    min-height: 40px;
-    padding: 0 12px;
-    border: 1px solid var(--color-border);
-    border-radius: 8px;
-    background: white;
-    color: var(--color-text);
-    font-size: var(--font-size-label);
-    text-overflow: ellipsis;
 }
 
 .scope-analysis-panel,
@@ -109,8 +90,7 @@
     line-height: 1.55;
 }
 
-.scope-analysis-panel textarea:focus,
-.scope-project-picker select:focus {
+.scope-analysis-panel textarea:focus {
     border-color: #9c9ce8;
     box-shadow: 0 0 0 3px rgb(91 91 214 / 9%);
 }
@@ -180,7 +160,7 @@
 
 .scope-change-list {
     display: grid;
-    gap: 12px;
+    gap: var(--space-card-gap);
 }
 
 .scope-change {
@@ -420,7 +400,6 @@
 }
 
 :root[data-theme="dark"] .scope-drift-page :is(
-    .scope-project-picker select,
     .scope-analysis-panel,
     .scope-analysis-panel textarea,
     .scope-change,

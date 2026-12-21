@@ -14,11 +14,10 @@ import {
     History,
     Search,
     Plus,
-    Moon,
-    Sun,
     PanelLeftClose,
     PanelLeftOpen,
 } from "lucide-react";
+import { MoonStars, Sun } from "@phosphor-icons/react";
 import { Link, NavLink, Outlet, useLocation } from "react-router-dom";
 import Magnetic from "../ui/Magnetic";
 import "./AppLayout.css";
@@ -430,8 +429,8 @@ function AppLayout() {
                             <span className="theme-toggle__track" aria-hidden="true">
                                 <span className="theme-toggle__thumb">
                                     {theme === "dark"
-                                        ? <Moon size={13} />
-                                        : <Sun size={13} />}
+                                        ? <MoonStars size={15} weight="duotone" />
+                                        : <Sun size={15} weight="duotone" />}
                                 </span>
                             </span>
                             <span className="theme-toggle__label">

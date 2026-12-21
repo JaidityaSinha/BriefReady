@@ -57,6 +57,7 @@
   --radius-md: 14px;
   --radius-lg: 20px;
   --shadow-card: 0 10px 32px rgb(var(--color-shadow) / 5%);
+  --space-card-gap: 16px;
 }
 
 :root[data-theme="dark"] {

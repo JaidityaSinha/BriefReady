@@ -13,6 +13,7 @@ import {
     getProjects,
 } from "../services/projectApi";
 import Skeleton from "../components/ui/Skeleton";
+import ProjectSelector from "../components/ui/ProjectSelector";
 import type {
     BriefSnapshot,
     BriefVersionResponse,
@@ -326,21 +327,15 @@ function BriefHistoryPage() {
                     <h1>Brief history</h1>
                     <p className="type-lead">Review saved brief versions and compare how scope decisions changed over time.</p>
                 </div>
-                <label className="history-project-picker">
-                    <span>Project</span>
-                    <select
-                        value={projectId}
-                        onChange={(event) => selectProject(event.target.value)}
-                        disabled={projectsLoading}
-                    >
-                        <option value="">Select a project</option>
-                        {projects.map((project) => (
-                            <option key={project.id} value={project.id}>
-                                {project.name}
-                            </option>
-                        ))}
-                    </select>
-                </label>
+                <ProjectSelector
+                    className="history-project-picker"
+                    label="Project"
+                    options={projects}
+                    value={projectId}
+                    includePlaceholder
+                    onChange={selectProject}
+                    disabled={projectsLoading}
+                />
             </header>
 
             {error && (

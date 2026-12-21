@@ -59,14 +59,15 @@ public class AnalysisPersistenceService {
             String originalRequest,
             AnalysisResponseDTO analysisResponse) {
 
-        String projectName = analysisResponse.getProjectOverview();
+        String projectName = analysisResponse.getProjectTitle();
 
         if (projectName == null || projectName.isBlank()) {
-            projectName = originalRequest.codePointCount(
-                    0, originalRequest.length()) > 50
-                    ? truncateCodePoints(originalRequest, 50) + "..."
-                    : originalRequest;
+            projectName = analysisResponse.getProjectOverview();
         }
+        if (projectName == null || projectName.isBlank()) {
+            projectName = originalRequest;
+        }
+        projectName = truncateWords(projectName, 10);
         projectName = truncateCodePoints(projectName, 200);
 
         Project project = Project.builder()
@@ -413,6 +414,15 @@ public class AnalysisPersistenceService {
             return value;
         }
         return value.substring(0, value.offsetByCodePoints(0, maxCodePoints));
+    }
+
+    private String truncateWords(String value, int maxWords) {
+        String[] words = value.trim().split("\\s+");
+        if (words.length <= maxWords) {
+            return String.join(" ", words);
+        }
+        return String.join(" ", Arrays.copyOf(words, maxWords - 1))
+                + " " + words[maxWords - 1] + "...";
     }
 
     private List<Map<String, Object>> toDeliverableSnapshots(

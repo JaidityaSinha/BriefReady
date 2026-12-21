@@ -129,6 +129,29 @@ class AnalysisPersistenceServiceTest {
                 0, project.getName().length()));
     }
 
+    @Test
+    void persistsAiProjectTitleAndLimitsItToTenWords() {
+        ProjectRepository projects = mock(ProjectRepository.class);
+        when(projects.save(any(Project.class))).thenAnswer(invocation ->
+                invocation.getArgument(0));
+        AnalysisPersistenceService service = new AnalysisPersistenceService(
+                projects, mock(RequirementRepository.class),
+                mock(EvidenceRepository.class), mock(ClarificationRepository.class),
+                mock(RequirementRelationRepository.class),
+                mock(BriefVersionRepository.class), new ObjectMapper());
+        AnalysisResponseDTO response = AnalysisResponseDTO.builder()
+                .projectTitle("A concise title for this new software project indeed today generated")
+                .projectOverview("A much longer overview should not be used.")
+                .build();
+
+        Project project = service.createProject("request", response);
+
+        assertEquals(
+                "A concise title for this new software project indeed today...",
+                project.getName());
+        assertEquals(10, project.getName().split("\\s+").length);
+    }
+
     private AnalysisResponseDTO analysisResponse() {
         RequirementAnalysisDTO requirement = RequirementAnalysisDTO.builder()
                 .tempId("R1")
@@ -144,6 +167,7 @@ class AnalysisPersistenceServiceTest {
                 .build();
 
         return AnalysisResponseDTO.builder()
+                .projectTitle("Login feature")
                 .projectOverview("Login feature")
                 .requirements(List.of(requirement))
                 .ambiguities(List.of(AmbiguityDTO.builder()

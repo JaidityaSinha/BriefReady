@@ -2,11 +2,14 @@ import { useEffect, useMemo, useState } from "react";
 import {
     FileText,
     History,
-    Network,
     Plus,
-    Radar,
     TriangleAlert,
 } from "lucide-react";
+import {
+    CompassTool,
+    FileText as PhosphorFileText,
+    Graph,
+} from "@phosphor-icons/react";
 import { Link } from "react-router-dom";
 import HoldToConfirmButton from "../components/ui/HoldToConfirmButton";
 import Magnetic from "../components/ui/Magnetic";
@@ -23,7 +26,7 @@ const EMPTY_PROJECTS: ProjectDashboardItem[] = [];
 
 const modules = [
     {
-        icon: FileText,
+        icon: PhosphorFileText,
         title: "Project brief",
         description:
             "Analyze a request, edit requirements, and record client approvals.",
@@ -31,7 +34,7 @@ const modules = [
         label: "Open briefs",
     },
     {
-        icon: Network,
+        icon: Graph,
         title: "Requirement provenance",
         description:
             "Trace saved requirements back to their evidence and decisions.",
@@ -39,7 +42,7 @@ const modules = [
         label: "Explore graph",
     },
     {
-        icon: Radar,
+        icon: CompassTool,
         title: "Scope Drift Radar",
         description:
             "Compare a new client request with the approved project scope.",
@@ -251,7 +254,9 @@ function OverviewPage() {
                 <div className="module-grid">
                     {modules.map(({ icon: Icon, title, description, path, label }) => (
                         <Link className="module-card" to={path} key={title}>
-                            <span className="module-icon"><Icon size={19} /></span>
+                            <span className="module-icon">
+                                <Icon size={20} weight="duotone" />
+                            </span>
                             <h3>{title}</h3>
                             <p className="type-body">{description}</p>
                             <span className="module-footer">{label}</span>

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
     Background,
     Controls,
@@ -10,6 +10,7 @@ import {
     type Edge,
     type Node,
     type NodeProps,
+    type OnNodesChange,
     type NodeTypes,
     type ReactFlowInstance,
 } from "@xyflow/react";
@@ -35,6 +36,7 @@ import type {
     ProjectSummary,
 } from "../types/api";
 import { getLastOpenedProjectId } from "../utils/projectSelection";
+import { useNodeDragPhysics } from "../hooks/useNodeDragPhysics";
 import "./ProvenanceGraphPage.css";
 
 type FlowNodeData = Record<string, unknown> & {
@@ -314,9 +316,9 @@ function makeTreeGraph(graph: ProjectGraphResponse | null): TreeGraph {
             && nodeById.get(edge.source)?.type === "CLARIFICATION");
         connect(
             (clarificationId && resolvedAnswers.get(clarificationId))
-                ?? clarificationId
-                ?? relation?.source
-                ?? source?.id,
+            ?? clarificationId
+            ?? relation?.source
+            ?? source?.id,
             decision,
             "DECIDED_BY",
             relation?.reason ?? null,
@@ -488,14 +490,13 @@ function nodeStatusColor(node: TreeNode | undefined): string | null {
     return null;
 }
 
+type Point = { x: number; y: number };
+
 function makeFlowEdges(
     graph: TreeGraph,
-    flowNodes: FlowNode[],
+    positions: Map<string, Point>,
     selectedEdgeId: string | null,
 ): Edge[] {
-    const positions = new Map(
-        flowNodes.map((node) => [node.id, node.position]),
-    );
     const nodeById = new Map(graph.nodes.map((node) => [node.id, node]));
 
     return graph.edges.map((edge) => {
@@ -618,6 +619,11 @@ function ProvenanceGraphPage() {
     const [flowNodes, setFlowNodes, onNodesChange] = useNodesState<FlowNode>([]);
     const flowInstanceRef = useRef<ReactFlowInstance<FlowNode, Edge> | null>(null);
     const workspaceRef = useRef<HTMLDivElement>(null);
+    const settleTimer = useRef<number | null>(null);
+
+    useEffect(() => () => {
+        if (settleTimer.current !== null) window.clearTimeout(settleTimer.current);
+    }, []);
 
     useEffect(() => {
         let active = true;
@@ -729,12 +735,67 @@ function ProvenanceGraphPage() {
     }, [layoutNodes, setFlowNodes]);
 
     const displayedFlowNodes = flowNodes.length === layoutNodes.length
-        && flowNodes.every((node, index) => node.id === layoutNodes[index]?.id)
+    && flowNodes.every((node, index) => node.id === layoutNodes[index]?.id)
         ? flowNodes
         : layoutNodes;
+    // Handle sides are frozen to the layout, or to the positions that last settled,
+    // so edges do not flip sides while a node is being dragged.
+    const layoutPositions = useMemo(
+        () => new Map<string, Point>(
+            layoutNodes.map((node): [string, Point] => [node.id, node.position]),
+        ),
+        [layoutNodes],
+    );
+    const [handleSnapshot, setHandleSnapshot] = useState<{
+        source: FlowNode[];
+        positions: Map<string, Point>;
+    } | null>(null);
+    const handlePositions = handleSnapshot?.source === layoutNodes
+        ? handleSnapshot.positions
+        : layoutPositions;
+
+    const dragPhysics = useNodeDragPhysics<FlowNode>({
+        nodes: displayedFlowNodes,
+        setNodes: setFlowNodes,
+        fallbackSize: (node) => (node.data.nodeType === "SOURCE"
+            ? { width: 300, height: 120 }
+            : { width: 218, height: 110 }),
+        onSettled: (positions) => setHandleSnapshot({ source: layoutNodes, positions }),
+        resetKey: layoutNodes,
+    });
+
+    function finishNodeDrag(released: FlowNode[]) {
+        dragPhysics.dragStop(released);
+        const ids = new Set(released.map((node) => node.id));
+        setFlowNodes((current) => current.map((node) => (
+            ids.has(node.id) ? { ...node, className: "is-settling" } : node
+        )));
+        if (settleTimer.current !== null) window.clearTimeout(settleTimer.current);
+        settleTimer.current = window.setTimeout(() => {
+            settleTimer.current = null;
+            setFlowNodes((current) => (
+                current.some((node) => node.className === "is-settling")
+                    ? current.map((node) => (
+                        node.className === "is-settling" ? { ...node, className: undefined } : node
+                    ))
+                    : current
+            ));
+        }, 760);
+    }
+
+    // Every change, including keyboard moves, may leave nodes overlapping. settleSoon
+    // is a no-op when nothing is overlapping, so calling it on each change is cheap.
+    const handleNodesChange = useCallback<OnNodesChange<FlowNode>>(
+        (changes) => {
+            onNodesChange(changes);
+            dragPhysics.settleSoon();
+        },
+        [onNodesChange, dragPhysics],
+    );
+
     const flowEdges = useMemo(
-        () => makeFlowEdges(treeGraph, displayedFlowNodes, selectedEdgeId),
-        [treeGraph, displayedFlowNodes, selectedEdgeId],
+        () => makeFlowEdges(treeGraph, handlePositions, selectedEdgeId),
+        [treeGraph, handlePositions, selectedEdgeId],
     );
 
     useEffect(() => {
@@ -748,7 +809,7 @@ function ProvenanceGraphPage() {
     const selectedNode = treeGraph.nodes.find((node) => node.id === selectedNodeId) ?? null;
     const selectedPersistedNode = selectedNode?.type === "ANSWER"
         ? graph?.nodes.find((node) =>
-            node.id === stringValue(selectedNode.data, "clarificationId")) ?? null
+        node.id === stringValue(selectedNode.data, "clarificationId")) ?? null
         : selectedNode && selectedNode.type !== "RELATION"
             ? graph?.nodes.find((node) => node.id === selectedNode.id) ?? null
             : null;
@@ -830,11 +891,11 @@ function ProvenanceGraphPage() {
             edge.source === selectedNode.id || edge.target === selectedNode.id)
         : [];
     const currentHistory = nodeHistory?.projectId === projectId
-        && nodeHistory.nodeId === selectedNodeIdForHistory
+    && nodeHistory.nodeId === selectedNodeIdForHistory
         ? nodeHistory.versions
         : [];
     const currentHistoryError = historyError?.projectId === projectId
-        && historyError.nodeId === selectedNodeIdForHistory
+    && historyError.nodeId === selectedNodeIdForHistory
         ? historyError.message
         : null;
     const historyLoading = Boolean(selectedNode)
@@ -922,7 +983,10 @@ function ProvenanceGraphPage() {
                                     nodes={displayedFlowNodes}
                                     edges={flowEdges}
                                     nodeTypes={nodeTypes}
-                                    onNodesChange={onNodesChange}
+                                    onNodesChange={handleNodesChange}
+                                    onNodeDragStart={(_, node, nodes) => dragPhysics.dragStart(nodes.length > 0 ? nodes : [node])}
+                                    onNodeDrag={(_, node, nodes) => dragPhysics.drag(nodes.length > 0 ? nodes : [node])}
+                                    onNodeDragStop={(_, node, nodes) => finishNodeDrag(nodes.length > 0 ? nodes : [node])}
                                     onInit={(instance) => {
                                         flowInstanceRef.current = instance;
                                         requestAnimationFrame(() => {

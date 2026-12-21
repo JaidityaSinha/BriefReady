@@ -3,7 +3,6 @@ import {
     useLayoutEffect,
     useRef,
     useState,
-    type CSSProperties,
     type MouseEvent,
     type PointerEvent as ReactPointerEvent,
 } from "react";
@@ -18,7 +17,7 @@ import {
     PanelLeftOpen,
 } from "lucide-react";
 import { MoonStars, Sun } from "@phosphor-icons/react";
-import { Link, NavLink, Outlet, useLocation } from "react-router-dom";
+import { Link, NavLink, Outlet } from "react-router-dom";
 import Magnetic from "../ui/Magnetic";
 import "./AppLayout.css";
 
@@ -41,14 +40,10 @@ const navigationFlightDuration = 1250;
 const brandAnimationDuration = 1800;
 
 function AppLayout() {
-    const location = useLocation();
     const navigationRef = useRef<HTMLElement>(null);
     const topNavigationRef = useRef<HTMLElement>(null);
     const navigationFlightRef = useRef<HTMLDivElement>(null);
     const cursorGlowRef = useRef<HTMLSpanElement>(null);
-    const [indicatorStyle, setIndicatorStyle] = useState<CSSProperties>({
-        opacity: 0,
-    });
     const [theme, setTheme] = useState<"light" | "dark">(() =>
         document.documentElement.dataset.theme === "dark" ? "dark" : "light",
     );
@@ -77,35 +72,6 @@ function AppLayout() {
     function hideCursorGlow() {
         cursorGlowRef.current?.classList.remove("cursor-glow--visible");
     }
-
-    useLayoutEffect(() => {
-        if (sidebarCollapsed) {
-            return;
-        }
-
-        function positionIndicator() {
-            const nav = navigationRef.current;
-            const activeLink = nav?.querySelector<HTMLAnchorElement>(
-                ".nav-link.active",
-            );
-            if (!nav || !activeLink) {
-                setIndicatorStyle({ opacity: 0 });
-                return;
-            }
-
-            const navBounds = nav.getBoundingClientRect();
-            const linkBounds = activeLink.getBoundingClientRect();
-            setIndicatorStyle({
-                height: linkBounds.height,
-                opacity: 1,
-                transform: `translateY(${linkBounds.top - navBounds.top}px)`,
-            });
-        }
-
-        positionIndicator();
-        window.addEventListener("resize", positionIndicator);
-        return () => window.removeEventListener("resize", positionIndicator);
-    }, [location.pathname, sidebarCollapsed]);
 
     useEffect(() => {
         document.documentElement.dataset.theme = theme;
@@ -327,11 +293,6 @@ function AppLayout() {
                 </Magnetic>
 
                 <nav className="sidebar-nav" ref={navigationRef}>
-                    <span
-                        className="nav-indicator"
-                        style={indicatorStyle}
-                        aria-hidden="true"
-                    />
                     {navigation.map(({ label, path, icon: Icon }) => (
                         <NavLink
                             key={path}

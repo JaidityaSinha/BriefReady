@@ -733,3 +733,41 @@
     }
 }
 
+
+/* Drag feedback. React Flow owns the .react-flow__node transform, so motion
+   effects live on the inner card and run only as brief, one-shot moments. */
+.provenance-canvas .react-flow__node .provenance-node {
+    transition: box-shadow 180ms ease;
+}
+
+.provenance-canvas .react-flow__node.dragging .provenance-node {
+    box-shadow: 0 12px 24px rgb(23 32 51 / 12%);
+}
+
+.provenance-canvas .react-flow__node.is-settling .provenance-node {
+    animation: provenance-node-settle 720ms cubic-bezier(0.22, 0.8, 0.2, 1) both;
+}
+
+@keyframes provenance-node-settle {
+    0% {
+        transform: translateY(-3px) scale(1.012);
+    }
+
+    55% {
+        transform: translateY(1px) scale(0.998);
+    }
+
+    100% {
+        transform: translateY(0) scale(1);
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .provenance-canvas .react-flow__node .provenance-node {
+        transition: none;
+    }
+
+    .provenance-canvas .react-flow__node.is-settling .provenance-node {
+        animation: none;
+    }
+}

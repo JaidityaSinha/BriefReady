@@ -239,7 +239,8 @@ function makeTreeGraph(graph: ProjectGraphResponse | null): TreeGraph {
         return { projectId: "", nodes: [], edges: [] };
     }
 
-    const nodes: TreeNode[] = graph.nodes.filter((node) => node.type !== "EVIDENCE");
+    const nodes: TreeNode[] = graph.nodes.filter((node) =>
+        node.type !== "EVIDENCE" && node.type !== "SCOPE_CHANGE");
     const nodeById = new Map(nodes.map((node) => [node.id, node]));
     const source = nodes.find((node) => node.type === "SOURCE");
     const parented = new Set<string>();
@@ -321,18 +322,6 @@ function makeTreeGraph(graph: ProjectGraphResponse | null): TreeGraph {
             ?? source?.id,
             decision,
             "DECIDED_BY",
-            relation?.reason ?? null,
-        );
-    });
-
-    nodes.filter((node) => node.type === "SCOPE_CHANGE").forEach((change) => {
-        const relation = graph.edges.find((edge) =>
-            edge.source === change.id
-            && nodeById.get(edge.target)?.type === "REQUIREMENT");
-        connect(
-            relation?.target ?? source?.id,
-            change,
-            "SCOPE_CHANGE",
             relation?.reason ?? null,
         );
     });
@@ -875,6 +864,12 @@ function ProvenanceGraphPage() {
                 return item.scopeChangeId === selectedNode.id;
             }
             return false;
+        }).sort((left, right) => {
+            const leftScopeProof = left.scopeChangeId !== null
+                && left.lifecycleStatus !== "PROPOSAL";
+            const rightScopeProof = right.scopeChangeId !== null
+                && right.lifecycleStatus !== "PROPOSAL";
+            return Number(rightScopeProof) - Number(leftScopeProof);
         }).slice(0, 1)
         : [];
     const selectedText = evidenceRecord?.sourceText

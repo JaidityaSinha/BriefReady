@@ -301,10 +301,17 @@
 }
 
 .scope-change__decision {
-    margin: 0;
-    color: #347253;
+    display: flex;
+    width: fit-content;
+    max-width: 100%;
+    padding: 4px 8px;
+    margin: 8px 0 0;
+    border-radius: 5px;
+    background: var(--color-success-surface);
+    color: var(--color-success-text);
     font-size: var(--font-size-meta);
     font-weight: var(--font-weight-semibold);
+    line-height: 1.4;
 }
 
 .scope-change__reason strong {

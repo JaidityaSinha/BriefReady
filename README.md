@@ -67,7 +67,7 @@ Deploy PostgreSQL, the AI service, the Spring API, and the static frontend as se
 - Create a managed PostgreSQL database and a dedicated application user.
 - Provide the backend JDBC URL in `DB_URL`, for example `jdbc:postgresql://<private-host>:5432/<database>`.
 - Configure `DB_USERNAME` and `DB_PASSWORD` as secrets in the hosting provider.
-- Apply `backend/src/main/resources/db/migration/V1__scope_drift_brief_lifecycle.sql` to an existing database after confirming its schema matches the current JPA mappings and taking a backup. The repository does not run SQL migrations automatically; Hibernate `DDL_AUTO=update` is not a substitute for this deployment migration.
+- Back up the database, then apply `backend/src/main/resources/db/migration/V1__scope_drift_brief_lifecycle.sql` followed by `backend/src/main/resources/db/migration/V2__brief_version_semantic_components.sql`. Confirm the existing schema matches the migrations first. The repository does not run SQL migrations automatically; Hibernate `DDL_AUTO=update` is not a substitute for these deployment migrations.
 
 ### AI service
 
@@ -81,6 +81,7 @@ Deploy PostgreSQL, the AI service, the Spring API, and the static frontend as se
 
 - Build from `backend` with `./mvnw clean package`; run `java -jar target/backend-0.0.1-SNAPSHOT.jar`.
 - Configure `DB_URL`, `DB_USERNAME`, `DB_PASSWORD`, `AI_SERVICE_URL`, and `FRONTEND_ORIGIN`.
+- Set `DDL_AUTO=validate` in production after applying the SQL migrations; `update` is intended only for local development.
 - Set `PORT` if the host provides a dynamic listening port.
 - The project currently targets Java 25 in `backend/pom.xml`; choose a runtime that supports Java 25.
 

@@ -1,4 +1,10 @@
-import { useEffect, useMemo, useRef, type MutableRefObject } from "react";
+import {
+    useCallback,
+    useEffect,
+    useMemo,
+    useRef,
+    type MutableRefObject,
+} from "react";
 import type { Node } from "@xyflow/react";
 
 type Point = { x: number; y: number };
@@ -233,18 +239,52 @@ export function useNodeDragPhysics<T extends Node>(
 ): NodeDragPhysics {
     const latest = useRef(options);
     const { resetKey } = options;
+    const engine = useRef<NodeDragPhysics | null>(null);
 
     useEffect(() => {
         latest.current = options;
     });
 
-    const engine = useMemo(() => createDragPhysics(latest), []);
+    useEffect(() => {
+        const instance = createDragPhysics(latest);
+        engine.current = instance;
+        return () => {
+            instance.dispose();
+            if (engine.current === instance) {
+                engine.current = null;
+            }
+        };
+    }, []);
 
     useEffect(() => {
-        engine.reset();
-    }, [engine, resetKey]);
+        engine.current?.reset();
+    }, [resetKey]);
 
-    useEffect(() => () => engine.dispose(), [engine]);
+    const dragStart = useCallback((nodes: Node[]) => {
+        engine.current?.dragStart(nodes);
+    }, []);
+    const drag = useCallback((nodes: Node[]) => {
+        engine.current?.drag(nodes);
+    }, []);
+    const dragStop = useCallback((nodes: Node[]) => {
+        engine.current?.dragStop(nodes);
+    }, []);
+    const settleSoon = useCallback(() => {
+        engine.current?.settleSoon();
+    }, []);
+    const reset = useCallback(() => {
+        engine.current?.reset();
+    }, []);
+    const dispose = useCallback(() => {
+        engine.current?.dispose();
+    }, []);
 
-    return engine;
+    return useMemo(() => ({
+        dragStart,
+        drag,
+        dragStop,
+        settleSoon,
+        reset,
+        dispose,
+    }), [dragStart, drag, dragStop, settleSoon, reset, dispose]);
 }

@@ -239,6 +239,15 @@ function ProjectBriefPage() {
     } | null>(null);
 
     useEffect(() => {
+        if (!notice && !error) return;
+        const timeout = window.setTimeout(() => {
+            setNotice(null);
+            setError(null);
+        }, 1500);
+        return () => window.clearTimeout(timeout);
+    }, [notice, error]);
+
+    useEffect(() => {
         let active = true;
         getProjects()
             .then((result) => {
@@ -968,14 +977,18 @@ function ProjectBriefPage() {
                 </div>
             </header>
 
-            {error && (
-                <div className="brief-alert brief-alert--error" role="alert">
-                    <AlertCircle size={16} /><span>{error}</span>
-                </div>
-            )}
-            {notice && (
-                <div className="brief-alert brief-alert--notice" role="status">
-                    <Check size={16} /><span>{notice}</span>
+            {(error || notice) && (
+                <div className="brief-toast-stack" aria-live="polite" aria-atomic="false">
+                    {error && (
+                        <div className="brief-toast brief-toast--error" role="alert">
+                            <AlertCircle size={16} /><span>{error}</span>
+                        </div>
+                    )}
+                    {notice && (
+                        <div className="brief-toast brief-toast--notice" role="status">
+                            <Check size={16} /><span>{notice}</span>
+                        </div>
+                    )}
                 </div>
             )}
 
@@ -1338,7 +1351,10 @@ function ProjectBriefPage() {
                                                         type="submit"
                                                         disabled={savingId === clarification.id}
                                                     >
-                                                        Save answer
+                                                        {savingId === clarification.id
+                                                            ? <LoaderCircle size={14} className="brief-spinner" />
+                                                            : <Save size={14} />}
+                                                        {savingId === clarification.id ? "Saving…" : "Save answer"}
                                                     </button>
                                                     {clarification.status === "ANSWERED" && (
                                                         <button
@@ -1348,8 +1364,10 @@ function ProjectBriefPage() {
                                                             onClick={() =>
                                                                 resolveQuestion(clarification.id)}
                                                         >
-                                                            <Check size={14} />
-                                                            Resolve question
+                                                            {savingId === clarification.id
+                                                                ? <LoaderCircle size={14} className="brief-spinner" />
+                                                                : <Check size={14} />}
+                                                            {savingId === clarification.id ? "Resolving…" : "Resolve question"}
                                                         </button>
                                                     )}
                                                 </div>

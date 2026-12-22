@@ -183,28 +183,48 @@
     font-size: var(--font-size-meta);
 }
 
-.brief-alert {
+.brief-toast-stack {
+    position: fixed;
+    z-index: 1000;
+    top: 18px;
+    right: 18px;
+    display: grid;
+    gap: 8px;
+    width: min(360px, calc(100vw - 32px));
+    max-height: calc(100vh - 36px);
+    overflow-y: auto;
+    pointer-events: none;
+}
+
+.brief-toast {
     display: flex;
     align-items: flex-start;
     gap: 8px;
-    padding: 10px 12px;
-    margin-bottom: 13px;
+    padding: 9px 12px;
     border: 1px solid;
-    border-radius: 7px;
+    border-radius: 10px;
     font-size: var(--font-size-label);
     line-height: 1.55;
+    box-shadow: 0 8px 24px rgb(20 28 40 / 14%);
+    animation: brief-toast-in 180ms ease-out both;
+    overflow-wrap: anywhere;
 }
 
-.brief-alert--error {
-    border-color: #f0cbc5;
-    background: #fff7f5;
-    color: #994432;
+.brief-toast--error {
+    border-color: color-mix(in srgb, var(--color-danger-text) 28%, transparent);
+    background: var(--color-danger-surface);
+    color: var(--color-danger-text);
 }
 
-.brief-alert--notice {
-    border-color: #cfe4d8;
-    background: #f5faf7;
-    color: #347253;
+.brief-toast--notice {
+    border-color: color-mix(in srgb, var(--color-success-text) 28%, transparent);
+    background: var(--color-success-surface);
+    color: var(--color-success-text);
+}
+
+@keyframes brief-toast-in {
+    from { opacity: 0; transform: translateY(-7px) scale(0.98); }
+    to { opacity: 1; transform: translateY(0) scale(1); }
 }
 
 .brief-content {
@@ -898,7 +918,7 @@
 }
 
 :root[data-theme="dark"] .project-brief-page :is(
-    .brief-alert--error,
+    .brief-toast--error,
     .brief-conflicts li
 ) {
     border-color: var(--color-danger-border);
@@ -906,7 +926,7 @@
     color: var(--color-danger-text);
 }
 
-:root[data-theme="dark"] .project-brief-page .brief-alert--notice {
+:root[data-theme="dark"] .project-brief-page .brief-toast--notice {
     border-color: var(--color-border);
     background: var(--color-success-surface);
     color: var(--color-success-text);

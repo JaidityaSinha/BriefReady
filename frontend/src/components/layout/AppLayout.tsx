@@ -13,6 +13,7 @@ import {
     History,
     Search,
     Plus,
+    Info,
     PanelLeftClose,
     PanelLeftOpen,
 } from "lucide-react";
@@ -207,7 +208,6 @@ function AppLayout() {
             return;
         }
 
-        setBrandAnimating(false);
         const links = navigationRef.current?.querySelectorAll<HTMLAnchorElement>(
             ".nav-link",
         );
@@ -226,6 +226,7 @@ function AppLayout() {
             "(prefers-reduced-motion: reduce)",
         ).matches;
 
+        setBrandAnimating(!prefersReducedMotion);
         setFlyingInitials(prefersReducedMotion ? [] : flights);
         setCompactNavExpanded(prefersReducedMotion || flights.length === 0);
         setSidebarCollapsed(true);
@@ -308,6 +309,48 @@ function AppLayout() {
                     ))}
                 </nav>
 
+                <footer className="sidebar-footer">
+                    <div className="sidebar-signature">
+                        <div className="sidebar-signature-art" aria-hidden="true">
+                            <span className="sidebar-signature-glow" />
+                            <svg viewBox="0 0 88 88" focusable="false">
+                                <circle
+                                    className="sidebar-signature-orbit"
+                                    cx="44"
+                                    cy="44"
+                                    r="31"
+                                />
+                                <g className="sidebar-signature-particles">
+                                    <circle cx="44" cy="8" r="2.2" />
+                                    <circle cx="76" cy="54" r="1.8" />
+                                    <circle cx="13" cy="30" r="1.6" />
+                                </g>
+                                <path
+                                    className="sidebar-signature-star"
+                                    d="M44 21 48.5 39.5 67 44 48.5 48.5 44 67 39.5 48.5 21 44 39.5 39.5Z"
+                                />
+                            </svg>
+                        </div>
+                        <p className="sidebar-signature-tagline">
+                            <span aria-hidden="true">✦ </span>Clarity before commitment.
+                        </p>
+                        <p className="sidebar-signature-support">
+                            Built for better beginnings.
+                        </p>
+                        <p className="sidebar-signature-credit">BRIEFREADY · 2026</p>
+                    </div>
+
+                    <section className="sidebar-disclaimer" aria-labelledby="sidebar-disclaimer-title">
+                        <h2 id="sidebar-disclaimer-title">
+                            <Info size={14} aria-hidden="true" />
+                            <span>A quick note</span>
+                        </h2>
+                        <p>
+                            AI can be incomplete or inaccurate. Verify key details before deciding.
+                        </p>
+                    </section>
+                </footer>
+
             </aside>
 
             <div className="main-area">
@@ -323,6 +366,32 @@ function AppLayout() {
                             >
                                 <PanelLeftOpen size={18} />
                             </button>
+                            <Link
+                                className={`brand topbar-brand ${brandAnimating ? "brand--animating" : ""}`}
+                                to="/"
+                                aria-label="BriefReady home"
+                            >
+                                <span className="brand-logo-shell">
+                                    <span className="brand-logo-animation" aria-hidden="true">
+                                        <img
+                                            className="brand-logo-piece brand-logo-piece--star"
+                                            src={`/briefready-logo-${theme}-star.png`}
+                                            alt=""
+                                        />
+                                        <img
+                                            className="brand-logo-piece brand-logo-piece--word"
+                                            src={`/briefready-logo-${theme}-word.png`}
+                                            alt=""
+                                        />
+                                        <img
+                                            className="brand-logo-piece brand-logo-piece--tagline"
+                                            src={`/briefready-logo-${theme}-tagline.png`}
+                                            alt=""
+                                        />
+                                    </span>
+                                </span>
+                                <span className="topbar-brand-credit">BRIEFREADY · 2026</span>
+                            </Link>
                             <nav
                                 ref={topNavigationRef}
                                 className={`top-navigation ${compactNavExpanded ? "top-navigation--expanded" : ""} ${flyingInitials.length > 0 ? "top-navigation--flying" : ""}`}

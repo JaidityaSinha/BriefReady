@@ -48,17 +48,12 @@ function AppLayout() {
     const [theme, setTheme] = useState<"light" | "dark">(() =>
         document.documentElement.dataset.theme === "dark" ? "dark" : "light",
     );
-    const [sidebarCollapsed, setSidebarCollapsed] = useState(() => {
-        try {
-            return window.localStorage.getItem("briefready-sidebar-collapsed") === "true";
-        } catch (error) {
-            console.warn("Could not read the sidebar preference.", error);
-            return false;
-        }
-    });
+    const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
     const [compactNavExpanded, setCompactNavExpanded] = useState(sidebarCollapsed);
     const [flyingInitials, setFlyingInitials] = useState<NavigationFlight[]>([]);
-    const [brandAnimating, setBrandAnimating] = useState(false);
+    const [brandAnimating, setBrandAnimating] = useState(
+        () => !window.matchMedia("(prefers-reduced-motion: reduce)").matches,
+    );
 
     function moveCursorGlow(event: ReactPointerEvent<HTMLDivElement>) {
         if (event.pointerType !== "mouse") return;
@@ -82,17 +77,6 @@ function AppLayout() {
             console.warn("Could not save the color theme preference.", error);
         }
     }, [theme]);
-
-    useEffect(() => {
-        try {
-            window.localStorage.setItem(
-                "briefready-sidebar-collapsed",
-                String(sidebarCollapsed),
-            );
-        } catch (error) {
-            console.warn("Could not save the sidebar preference.", error);
-        }
-    }, [sidebarCollapsed]);
 
     useEffect(() => {
         if (!brandAnimating) return;

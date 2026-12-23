@@ -1,106 +1,157 @@
 # BriefReady
 
-BriefReady turns informal client requests into structured, evidence-backed project briefs. It separates client-confirmed scope from AI suggestions and keeps unresolved decisions visible.
+**BriefReady turns client requests into an evidence-backed project brief.** It helps teams separate confirmed scope from AI suggestions, review proposed scope changes, and keep decisions and brief versions traceable.
 
-## Features
+**Live application:** [www.briefready.in](https://www.briefready.in)
 
-- Analyze a client request and extract classified requirements with exact evidence.
-- Edit, approve, reject, and remove requirements; answer clarification questions.
-- Browse the persisted requirement provenance graph and brief version history.
-- Compare new requests with approved scope and review detected changes.
-- Keep AI-generated scope changes pending until a person accepts or rejects them.
+## What it does
+
+- Analyze a client request and organize extracted requirements by classification and approval status.
+- Keep source evidence attached to requirements so reviewers can see where each item came from.
+- Edit, approve, reject, and remove requirements, and answer clarification questions.
+- Compare later client requests with approved requirements to identify additions, conflicts, and removals.
+- Review scope proposals; accepted changes enter the brief’s review flow, while rejected proposals remain recorded.
+- Explore requirement provenance and browse brief version history.
+
+The AI service proposes structured findings. The Spring Boot API validates and persists application data in PostgreSQL and remains the source of truth for saved status and history.
+
+## Application pages
+
+| Path | Purpose |
+|---|---|
+| `/` | Project overview and dashboard |
+| `/brief` | Requirements, evidence, decisions, and clarifications |
+| `/scope-drift` | Analyze new requests and review proposed scope changes |
+| `/graph` | Explore the project provenance graph |
+| `/history` | Review saved brief versions and changes |
 
 ## Architecture
 
-| Component | Stack | Local port |
+| Service | Technology | Local port |
 |---|---|---:|
-| Frontend | React, TypeScript, Vite | 5173 |
+| Web frontend | React 19, TypeScript, Vite | 5173 (Vite) or 3000 (Docker) |
 | Application API | Java 25, Spring Boot, Spring Data JPA | 8080 |
-| AI service | Python, FastAPI | 8000 |
+| AI service | Python, FastAPI | 8000 (manual) or 8001 (Docker internal) |
 | Database | PostgreSQL | 5432 |
 
-Spring Boot is the application API and persistence authority. It validates AI output before saving it. The AI request/response contract is documented in [`docs/api-contract.md`](docs/api-contract.md); application routes are in [`docs/application-api.md`](docs/application-api.md).
+The frontend calls the Spring API under `/api/v1`. The API calls the AI service for analysis and stores projects, requirements, evidence, scope changes, decisions, and brief versions in PostgreSQL. The AI service uses Groq for request analysis.
 
-## Local development
+See [`docs/application-api.md`](docs/application-api.md) for application routes and [`docs/api-contract.md`](docs/api-contract.md) for the AI analysis contract.
 
-Requirements: Java 25, Node.js/npm, Python 3, and PostgreSQL.
+## Run locally with Docker Compose
 
-1. Create a PostgreSQL database named `briefready`. The backend defaults to the local database URL; set `DB_USERNAME` and `DB_PASSWORD` before starting it.
-2. Start the AI service from `ai-service`:
+Requirements: Docker with Compose.
 
-   ```powershell
-   py -m venv .venv
-   .\.venv\Scripts\Activate.ps1
-   pip install -r requirements.txt
-   $env:GROQ_API_KEY = "your-groq-api-key"
-   uvicorn main:app --reload --port 8000
-   ```
-
-3. Start the backend from `backend`:
+1. Copy `.env.example` to `.env` and set a strong database password and a valid Groq API key:
 
    ```powershell
-   $env:DB_URL = "jdbc:postgresql://localhost:5432/briefready"
-   $env:DB_USERNAME = "postgres"
-   $env:DB_PASSWORD = "your-local-database-password"
-   $env:AI_SERVICE_URL = "http://localhost:8000"
-   .\mvnw.cmd spring-boot:run
+   Copy-Item .env.example .env
    ```
 
-   The backend creates/updates the development schema with Hibernate. SQL logging is off by default; set `SHOW_SQL=true` when debugging.
-
-4. Start the frontend from `frontend`:
+2. Start the services:
 
    ```powershell
-   npm ci
-   $env:VITE_API_BASE_URL = "http://localhost:8080/api/v1"
-   npm run dev
+   docker compose up --build
    ```
 
-Open `http://localhost:5173`. The AI service requires a valid `GROQ_API_KEY` for live analysis; no production AI response is hardcoded.
+3. Open [http://localhost:3000](http://localhost:3000).
 
-## Deployment
+Compose starts PostgreSQL, the AI service, the API, a one-shot migration service, and the frontend. PostgreSQL is only exposed inside the Compose network. The migration service applies the SQL files in `backend/src/main/resources/db/migration` after the API initializes the base schema.
 
-Deploy PostgreSQL, the AI service, the Spring API, and the static frontend as separate services. Keep PostgreSQL private to the application network and use HTTPS for public services.
+## Run services manually
 
-### PostgreSQL
-
-- Create a managed PostgreSQL database and a dedicated application user.
-- Provide the backend JDBC URL in `DB_URL`, for example `jdbc:postgresql://<private-host>:5432/<database>`.
-- Configure `DB_USERNAME` and `DB_PASSWORD` as secrets in the hosting provider.
-- Back up the database, then apply `backend/src/main/resources/db/migration/V1__scope_drift_brief_lifecycle.sql` followed by `backend/src/main/resources/db/migration/V2__brief_version_semantic_components.sql`. Confirm the existing schema matches the migrations first. The repository does not run SQL migrations automatically; Hibernate `DDL_AUTO=update` is not a substitute for these deployment migrations.
+Requirements: Java 25, Node.js/npm, Python 3, and PostgreSQL. Create a database named `briefready` and configure its credentials.
 
 ### AI service
 
-- Set the service root to `ai-service`.
-- Install dependencies with `pip install -r requirements.txt`.
-- Start with `uvicorn main:app --host 0.0.0.0 --port ${PORT:-8000}`.
-- Set `GROQ_API_KEY` as a secret. Do not commit `.env` files or API keys.
-- Set the backend's `AI_SERVICE_URL` to the AI service's private HTTPS/internal URL.
+From `ai-service`:
 
-### Spring Boot API
+```powershell
+py -m venv .venv
+.\.venv\Scripts\Activate.ps1
+pip install -r requirements.txt
+$env:GROQ_API_KEY = "your-groq-api-key"
+uvicorn main:app --reload --port 8000
+```
 
-- Build from `backend` with `./mvnw clean package`; run `java -jar target/backend-0.0.1-SNAPSHOT.jar`.
-- Configure `DB_URL`, `DB_USERNAME`, `DB_PASSWORD`, `AI_SERVICE_URL`, and `FRONTEND_ORIGIN`.
-- Set `DDL_AUTO=validate` in production after applying the SQL migrations; `update` is intended only for local development.
-- Set `PORT` if the host provides a dynamic listening port.
-- The project currently targets Java 25 in `backend/pom.xml`; choose a runtime that supports Java 25.
+### Application API
+
+From `backend`:
+
+```powershell
+$env:DB_URL = "jdbc:postgresql://localhost:5432/briefready"
+$env:DB_USERNAME = "postgres"
+$env:DB_PASSWORD = "your-local-database-password"
+$env:AI_SERVICE_URL = "http://localhost:8000"
+.\mvnw.cmd spring-boot:run
+```
+
+Hibernate schema update is the local default. Production deployments should apply the checked-in SQL migrations and use `DDL_AUTO=validate`.
 
 ### Frontend
 
-- Build from `frontend` with `npm ci` and `npm run build`; publish the generated `dist` directory.
-- Set `VITE_API_BASE_URL` at build time to the public API origin plus `/api/v1`, for example `https://api.example.com/api/v1`.
-- Configure the static host to serve `index.html` for client-side routes such as `/brief`, `/graph`, `/scope-drift`, and `/history`.
-- Set the backend `FRONTEND_ORIGIN` to the exact deployed frontend origin.
-
-The application currently has no sign-in or per-user data isolation. A public deployment is usable without a judge account, but anyone with access to the API can read or change demo project data. Do not put confidential client requests or production credentials into a public demo. CORS is not authentication.
-
-## Verification
+From `frontend`:
 
 ```powershell
-Set-Location backend
-.\mvnw.cmd test
+npm ci
+$env:VITE_API_BASE_URL = "http://localhost:8080/api/v1"
+npm run dev
+```
 
-Set-Location ..\frontend
+Open [http://localhost:5173](http://localhost:5173).
+
+## Configuration
+
+| Variable | Used by | Description |
+|---|---|---|
+| `DB_NAME` | Compose | PostgreSQL database name; defaults to `briefready` |
+| `DB_USERNAME` | API, Compose | PostgreSQL user |
+| `DB_PASSWORD` | API, Compose | PostgreSQL password; keep secret |
+| `DB_URL` | API | JDBC URL, such as `jdbc:postgresql://localhost:5432/briefready` |
+| `GROQ_API_KEY` | AI service | API key required for live AI analysis |
+| `AI_SERVICE_URL` | API | Base URL of the AI service |
+| `FRONTEND_ORIGIN` | API | Allowed frontend origin for browser requests |
+| `VITE_API_BASE_URL` | Frontend build/dev | API base URL, including `/api/v1`; defaults to local port 8080 |
+| `DDL_AUTO` | API | Hibernate schema behavior; local default is `update` |
+| `SHOW_SQL` | API | Enable Hibernate SQL logging; defaults to `false` |
+| `PORT` | API | HTTP listening port; defaults to `8080` |
+
+`.env.example` contains the variables needed by Compose. Do not commit real credentials or API keys.
+
+## Deployment notes
+
+The public frontend is [www.briefready.in](https://www.briefready.in). The repository does not define the live hosting provider or public API hostname; deployment-specific API URL and CORS settings must match the configured hosting environment.
+
+For a production deployment:
+
+- Keep PostgreSQL private and use managed backups.
+- Configure secrets through the hosting platform rather than committing them.
+- Point the frontend build’s `VITE_API_BASE_URL` to the public API base URL ending in `/api/v1`.
+- Set `FRONTEND_ORIGIN` to the deployed frontend origin and enable SPA fallback to `index.html` for the routes above.
+- Apply `V1__scope_drift_brief_lifecycle.sql` and `V2__brief_version_semantic_components.sql` to the database, then set `DDL_AUTO=validate`.
+- Use a Java 25 runtime for the Spring API.
+
+**Access note:** The current application has no sign-in or per-user data isolation. Do not store confidential client information in a publicly accessible deployment. CORS does not provide authentication.
+
+## Repository map
+
+```text
+frontend/   React application, routes, UI, and API client
+backend/    Spring Boot API, validation, persistence, and migrations
+ai-service/ FastAPI analysis endpoints and Groq integration
+docs/       Application API and AI contract documentation
+compose.yaml Local multi-service deployment
+```
+
+## Developer commands
+
+Run these from the relevant directory:
+
+```powershell
+# Frontend
 npm run lint
 npm run build
+
+# Backend
+.\mvnw.cmd test
 ```

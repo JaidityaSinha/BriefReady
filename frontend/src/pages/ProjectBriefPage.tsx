@@ -243,7 +243,7 @@ function ProjectBriefPage() {
         const timeout = window.setTimeout(() => {
             setNotice(null);
             setError(null);
-        }, 1500);
+        }, 2300);
         return () => window.clearTimeout(timeout);
     }, [notice, error]);
 
@@ -912,7 +912,7 @@ function ProjectBriefPage() {
                                 <span>Scope proposal evidence, not active support; offsets {record.startOffset ?? "—"}–{record.endOffset ?? "—"}</span>
                             </blockquote>
                         ))}
-                        {requirement.approvalStatus !== "APPROVED" && (
+                        {requirement.approvalStatus === "PENDING" && (
                             <div className="brief-action-row">
                                 <button
                                     className="brief-button brief-button--quiet"

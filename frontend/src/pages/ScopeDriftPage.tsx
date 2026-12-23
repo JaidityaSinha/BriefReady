@@ -55,6 +55,15 @@ function ScopeDriftPage() {
     }, [setSearchParams]);
 
     useEffect(() => {
+        if (!notice && !error) return;
+        const timeout = window.setTimeout(() => {
+            setNotice(null);
+            setError(null);
+        }, 2500);
+        return () => window.clearTimeout(timeout);
+    }, [notice, error]);
+
+    useEffect(() => {
         if (!projectId) {
             return;
         }
@@ -178,16 +187,20 @@ function ScopeDriftPage() {
                 />
             </header>
 
-            {error && (
-                <div className="scope-alert scope-alert--error" role="alert">
-                    <AlertCircle size={17} />
-                    <span>{error}</span>
-                </div>
-            )}
-            {notice && (
-                <div className="scope-alert scope-alert--notice" role="status">
-                    <Check size={17} />
-                    <span>{notice}</span>
+            {(error || notice) && (
+                <div className="scope-toast-stack" aria-live="polite" aria-atomic="false">
+                    {error && (
+                        <div className="scope-toast scope-toast--error" role="alert">
+                            <AlertCircle size={17} />
+                            <span>{error}</span>
+                        </div>
+                    )}
+                    {notice && (
+                        <div className="scope-toast scope-toast--notice" role="status">
+                            <Check size={17} />
+                            <span>{notice}</span>
+                        </div>
+                    )}
                 </div>
             )}
 

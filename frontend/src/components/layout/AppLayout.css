@@ -105,6 +105,8 @@
     left: 22.2%;
     width: 47.2%;
     height: 29.5%;
+    object-fit: contain;
+    object-position: center;
 }
 
 .brand-logo-compact {
@@ -450,6 +452,7 @@
 }
 
 .topbar-brand-credit {
+    display: none;
     color: var(--color-muted);
     font-size: 0.55rem;
     letter-spacing: 0.06em;

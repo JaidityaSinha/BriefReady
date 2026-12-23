@@ -24,6 +24,8 @@ import "./OverviewPage.css";
 
 const EMPTY_PROJECTS: ProjectDashboardItem[] = [];
 
+const HERO_TITLE = "Clarity before commitment.";
+
 const modules = [
     {
         icon: PhosphorFileText,
@@ -116,7 +118,18 @@ function OverviewPage() {
         <div className="overview-page">
             <section className="welcome-section">
                 <div>
-                    <h1>Clarity before commitment.</h1>
+                    <h1 aria-label={HERO_TITLE}>
+                        {[...HERO_TITLE].map((ch, i) => (
+                            <span
+                                key={i}
+                                className="letter"
+                                style={{ "--i": i } as React.CSSProperties}
+                                aria-hidden="true"
+                            >
+                                {ch}
+                            </span>
+                        ))}
+                    </h1>
                     <p className="welcome-description type-lead">
                         Keep client requests, approved scope, and open decisions
                         traceable in one place.

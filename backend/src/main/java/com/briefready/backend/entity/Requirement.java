@@ -1,5 +1,7 @@
 package com.briefready.backend.entity;
 
+import com.briefready.backend.util.UtcDateTime;
+
 import com.briefready.backend.enums.ApprovalStatus;
 import com.briefready.backend.enums.RequirementStatus;
 import jakarta.persistence.*;
@@ -57,7 +59,7 @@ public class Requirement {
 
     @PrePersist
     protected void onCreate() {
-        createdAt = LocalDateTime.now();
+        createdAt = UtcDateTime.now();
 
         if (approvalStatus == null) {
             approvalStatus = ApprovalStatus.PENDING;

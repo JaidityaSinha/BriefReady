@@ -26,7 +26,6 @@ export interface AdversarialFinding {
     title: string;
     failureScenario: string;
     affectedRequirementIds: string[];
-    evidence: string[];
     severity: "LOW" | "MEDIUM" | "HIGH";
     likelihood: "LOW" | "MEDIUM" | "HIGH";
     confidence: number;
@@ -37,7 +36,6 @@ export interface AdversarialFinding {
     suggestedMitigation: string;
     reviewStatus: AdversarialReviewStatus;
     resolution: string | null;
-    originalOutputs: string[];
     createdAt: string;
     resolutionBriefVersionId: string | null;
     resolutionActorUserId: string | null;
@@ -67,7 +65,7 @@ export interface CreatedInvitation { id: string; email: string; role: ProjectRol
 export interface TeamAuditEntry { id: string; eventType: string; actor: string; subject: string; previousRole: ProjectRole | null; nextRole: ProjectRole | null; details: string; createdAt: string; }
 export interface AdversarialGraphNode {
     id: string;
-    type: "RUN" | "REQUIREMENT" | "ANALYST" | "FINDING" | "EVIDENCE" | "MITIGATION"
+    type: "RUN" | "REQUIREMENT" | "ANALYST" | "FINDING" | "MITIGATION"
         | "DECISION" | "REVIEWER" | "HUMAN_RESPONSE" | "BRIEF_VERSION" | "BRIEF_PATCH";
     label: string;
     data: Record<string, unknown>;

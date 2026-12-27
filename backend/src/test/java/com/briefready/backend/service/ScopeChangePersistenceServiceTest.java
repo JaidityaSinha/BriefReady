@@ -1,5 +1,7 @@
 package com.briefready.backend.service;
 
+import com.briefready.backend.util.UtcDateTime;
+
 import com.briefready.backend.dto.response.EvidenceDTO;
 import com.briefready.backend.dto.response.ScopeDriftChangeDTO;
 import com.briefready.backend.entity.*;
@@ -10,7 +12,6 @@ import com.briefready.backend.security.AuthenticatedUser;
 import org.junit.jupiter.api.Test;
 import tools.jackson.databind.ObjectMapper;
 
-import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -40,14 +41,14 @@ class ScopeChangePersistenceServiceTest {
         when(changes.save(any(ScopeChange.class))).thenAnswer(invocation -> {
             ScopeChange change = invocation.getArgument(0);
             change.setId(UUID.randomUUID());
-            change.setCreatedAt(LocalDateTime.now());
+            change.setCreatedAt(UtcDateTime.now());
             savedChanges.add(change);
             return change;
         });
         when(evidence.save(any(Evidence.class))).thenAnswer(invocation -> {
             Evidence item = invocation.getArgument(0);
             item.setId(UUID.randomUUID());
-            item.setCreatedAt(LocalDateTime.now());
+            item.setCreatedAt(UtcDateTime.now());
             savedEvidence.add(item);
             return item;
         });
@@ -510,7 +511,7 @@ class ScopeChangePersistenceServiceTest {
                 .newClientRequest("Add analytics.")
                 .reason("The request changes the existing scope.")
                 .reviewStatus(ScopeChangeReviewStatus.PENDING)
-                .createdAt(LocalDateTime.now())
+                .createdAt(UtcDateTime.now())
                 .build();
     }
 

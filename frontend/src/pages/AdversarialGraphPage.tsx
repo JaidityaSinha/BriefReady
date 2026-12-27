@@ -20,6 +20,7 @@ import { useNodeDragPhysics } from "../hooks/useNodeDragPhysics";
 import Skeleton from "../components/ui/Skeleton";
 import { getAdversarialGraph, getAdversarialRuns, getApiErrorMessage, getProjects } from "../services/projectApi";
 import type { AdversarialGraph, AdversarialGraphNode, AdversarialRun, ProjectSummary } from "../types/api";
+import { formatIstDateTime } from "../utils/dateTime";
 import "@xyflow/react/dist/style.css";
 import "./AdversarialGraphPage.css";
 
@@ -33,8 +34,7 @@ function value(data: Record<string, unknown>, key: string): string {
 }
 
 function displayTime(raw: string): string {
-    const parsed = new Date(raw);
-    return Number.isNaN(parsed.getTime()) ? raw : parsed.toLocaleString();
+    return formatIstDateTime(raw);
 }
 
 function AdversarialNode({ data }: NodeProps<FlowNode>) {
@@ -372,7 +372,7 @@ function AdversarialGraphPage() {
 
     return <main className="adversarial-graph-page">
         <header className="adversarial-graph-header">
-            <div><h1>Adversarial graph</h1><p>One original source branches to each adversarial finding. Select a finding to inspect its evidence, review history, human responses, and any approved brief patch.</p></div>
+            <div><h1>Adversarial graph</h1><p>One original source branches to each adversarial finding. Select a finding to inspect its review history, human responses, and any approved brief patch.</p></div>
             <label>Project<select value={projectId} disabled={projectsLoading || projects.length === 0} onChange={(event) => setParams({ projectId: event.target.value })}>
                 <option value="">Select a project</option>{projects.map((project) => <option key={project.id} value={project.id}>{project.name}</option>)}
             </select></label>
@@ -384,7 +384,7 @@ function AdversarialGraphPage() {
         </section> : !projectId || runs.length === 0 ? <section className="adversarial-graph-empty"><ShieldAlert size={26}/><h2>No adversarial runs yet</h2><p>Start an analysis from the Adversarial Testing workspace to populate this graph.</p></section> : <>
             <section className="adversarial-graph-toolbar" aria-label="Graph filters">
                 <label>Run<select value={runId} onChange={(event) => { setRunId(event.target.value); setSelectedId(null); setSelectedEdgeId(null); }}>
-                    {runs.map((item) => <option key={item.id} value={item.id}>{new Date(item.createdAt).toLocaleString()} · {item.status}</option>)}
+                    {runs.map((item) => <option key={item.id} value={item.id}>{formatIstDateTime(item.createdAt)} · {item.status}</option>)}
                 </select></label>
                 <label>Analyst<select value={analyst} onChange={(event) => setAnalyst(event.target.value)}><option value="ALL">All analysts</option>{["EDGE_CASE", "SECURITY", "FAILURE", "FEASIBILITY"].map((item) => <option key={item}>{item}</option>)}</select></label>
                 <label>Severity<select value={severity} onChange={(event) => setSeverity(event.target.value)}><option value="ALL">All severity levels</option>{["HIGH", "MEDIUM", "LOW"].map((item) => <option key={item}>{item}</option>)}</select></label>
@@ -471,10 +471,6 @@ function renderNodeDetails(node: AdversarialGraphNode, projectId: string, source
                 <InspectorField label="Completed" value={displayTime(value(data, "completedAt"))}/>
                 <InspectorField label="Failure details" value={value(data, "failureMessage")}/></>;
         case "FINDING": {
-            const evidenceNodes = (sourceGraph?.edges ?? [])
-                .filter((edge) => edge.source === node.id && edge.relationshipType === "SUPPORTED_BY")
-                .map((edge) => sourceGraph?.nodes.find((item) => item.id === edge.target))
-                .filter((item): item is AdversarialGraphNode => item?.type === "EVIDENCE");
             const decisions = (sourceGraph?.edges ?? [])
                 .filter((edge) => edge.source === node.id && edge.relationshipType === "HAS_DECISION")
                 .map((edge) => sourceGraph?.nodes.find((item) => item.id === edge.target))
@@ -490,10 +486,6 @@ function renderNodeDetails(node: AdversarialGraphNode, projectId: string, source
                 <InspectorField label="Current resolution reviewer" value={value(data, "resolutionActorEmail")}/>
                 <InspectorField label="Current resolution time" value={displayTime(value(data, "resolutionAt"))}/>
                 {value(data, "resolutionBriefVersionId") && <InspectorField label="Resolution brief version ID" value={value(data, "resolutionBriefVersionId")}/>}
-                {evidenceNodes.length > 0 && <section className="adversarial-inspector-history">
-                    <h3>Supporting evidence</h3>
-                    {evidenceNodes.map((item) => <blockquote className="adversarial-inspector-quote" key={item.id}>{value(item.data, "excerpt")}</blockquote>)}
-                </section>}
                 {decisions.length > 0 && <section className="adversarial-inspector-history">
                     <h3>Review history</h3>
                     {decisions.map((decision) => {
@@ -515,11 +507,6 @@ function renderNodeDetails(node: AdversarialGraphNode, projectId: string, source
                     })}
                 </section>}</>;
         }
-        case "REQUIREMENT":
-            return <><InspectorField label="Description" value={value(data, "description")}/>
-                <Link className="adversarial-provenance-link" to={`/graph?projectId=${projectId}&requirementId=${value(data, "requirementId")}`}>Open requirement in Provenance Graph</Link></>;
-        case "EVIDENCE":
-            return <><InspectorField label="Source" value={value(data, "origin")}/><blockquote className="adversarial-inspector-quote">{value(data, "excerpt")}</blockquote></>;
         case "MITIGATION":
             return <><InspectorField label="Source" value={value(data, "origin")}/><InspectorField label="Approval" value="Suggested mitigation; not a recorded implementation"/></>;
         case "DECISION":

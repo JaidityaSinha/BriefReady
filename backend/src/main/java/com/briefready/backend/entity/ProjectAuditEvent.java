@@ -1,5 +1,7 @@
 package com.briefready.backend.entity;
 
+import com.briefready.backend.util.UtcDateTime;
+
 import com.briefready.backend.enums.ProjectRole;
 import jakarta.persistence.*;
 import lombok.*;
@@ -56,6 +58,6 @@ public class ProjectAuditEvent {
 
     @PrePersist
     protected void onCreate() {
-        if (createdAt == null) createdAt = LocalDateTime.now();
+        if (createdAt == null) createdAt = UtcDateTime.now();
     }
 }

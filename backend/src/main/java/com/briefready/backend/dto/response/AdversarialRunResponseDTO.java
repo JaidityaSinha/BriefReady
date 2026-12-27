@@ -13,7 +13,6 @@ public record AdversarialRunResponseDTO(
         UUID briefVersionId,
         Integer briefVersionNumber,
         AdversarialRunStatus status,
-        String contextSnapshot,
         String contentHash,
         LocalDateTime createdAt,
         LocalDateTime startedAt,

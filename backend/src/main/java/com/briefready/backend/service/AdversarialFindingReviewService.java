@@ -1,5 +1,7 @@
 package com.briefready.backend.service;
 
+import com.briefready.backend.util.UtcDateTime;
+
 import com.briefready.backend.dto.request.AdversarialFindingReviewRequest;
 import com.briefready.backend.dto.request.AdversarialResolutionBatchRequest;
 import com.briefready.backend.dto.response.AdversarialFindingResponseDTO;
@@ -111,7 +113,7 @@ public class AdversarialFindingReviewService {
             target.add(finding);
         }
         var user=users.findById(actor.id()).orElseThrow(()->new ResourceNotFoundException("User was not found"));
-        var approvedAt=java.time.LocalDateTime.now();
+        var approvedAt=UtcDateTime.now();
         List<Map<String,Object>> patchResolutions=resolutions.stream().map(item->{
             Map<String,Object> entry=new LinkedHashMap<>();entry.put("findingId",item.findingId());entry.put("resolution",item.resolution().trim());return entry;
         }).toList();
@@ -145,12 +147,12 @@ public class AdversarialFindingReviewService {
 
     private AdversarialFindingResponseDTO response(com.briefready.backend.entity.AdversarialFinding f) {
         return new AdversarialFindingResponseDTO(f.getId(), f.getRun().getId(), f.getAnalyst(), f.getTitle(),
-                f.getFailureScenario(), uuidList(f.getAffectedRequirementIds()), list(f.getEvidence()), f.getSeverity(),
+                f.getFailureScenario(), uuidList(f.getAffectedRequirementIds()), f.getSeverity(),
                 f.getLikelihood(),f.getConfidence(),f.getPriority(),f.getRiskBasis(),list(f.getAssumptions()),
                 list(f.getOpenQuestions()),f.getSuggestedMitigation(),f.getReviewStatus(),f.getResolution(),
                 f.getResolutionBriefVersion()==null?null:f.getResolutionBriefVersion().getId(),
                 f.getResolutionActor()==null?null:f.getResolutionActor().getId(),f.getResolutionAt(),
-                list(f.getAnalysts()),list(f.getOriginalOutput()),f.getCreatedAt());
+                list(f.getAnalysts()),f.getCreatedAt());
     }
     private List<String> list(String json) {
         try { var root=mapper.readTree(json); List<String> result=new ArrayList<>();

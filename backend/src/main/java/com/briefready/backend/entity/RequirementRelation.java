@@ -1,5 +1,7 @@
 package com.briefready.backend.entity;
 
+import com.briefready.backend.util.UtcDateTime;
+
 import com.briefready.backend.enums.RelationType;
 import jakarta.persistence.*;
 import lombok.*;
@@ -48,6 +50,6 @@ public class RequirementRelation {
 
     @PrePersist
     protected void onCreate() {
-        createdAt = LocalDateTime.now();
+        createdAt = UtcDateTime.now();
     }
 }

@@ -1,5 +1,7 @@
 package com.briefready.backend.entity;
 
+import com.briefready.backend.util.UtcDateTime;
+
 import jakarta.persistence.*;
 import lombok.*;
 
@@ -51,6 +53,6 @@ public class BriefVersion {
 
     @PrePersist
     protected void onCreate() {
-        createdAt = LocalDateTime.now();
+        createdAt = UtcDateTime.now();
     }
 }

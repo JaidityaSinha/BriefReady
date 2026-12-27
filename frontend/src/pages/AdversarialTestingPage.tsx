@@ -14,6 +14,7 @@ import {
     startAdversarialRun,
 } from "../services/projectApi";
 import type { AdversarialRun, ProjectRole, ProjectSummary } from "../types/api";
+import { formatIstDateTime } from "../utils/dateTime";
 import {
     closeReviewAudio,
     playApprovalChime,
@@ -212,7 +213,7 @@ function AdversarialTestingPage() {
             </button>
             <Link className="secondary-button" to={`/adversarial-graph?projectId=${projectId}`}>Open Adversarial Graph</Link>
             {active && <select aria-label="Analysis run" value={active.id} onChange={(event) => setRunId(event.target.value)}>
-                {runs.map((run) => <option key={run.id} value={run.id}>{new Date(run.createdAt).toLocaleString()} · {run.status}</option>)}
+                {runs.map((run) => <option key={run.id} value={run.id}>{formatIstDateTime(run.createdAt)} · {run.status}</option>)}
             </select>}
         </div>
         {projectsLoading || (Boolean(projectId) && runsLoading) ? (
@@ -278,16 +279,9 @@ function AdversarialTestingPage() {
                                 ? "Rejected; this decision remains in review history and does not create a brief patch."
                                 : "Addressed with a human-approved resolution recorded in the Project Brief."}</p>
                         {finding.resolution && <blockquote><strong>Resolution:</strong> {finding.resolution}</blockquote>}
-                        {finding.evidence.slice(0, 1).map((excerpt, index) => <blockquote key={index}>
-                            <strong>Supporting evidence:</strong> “{excerpt}”
-                        </blockquote>)}
                         {finding.resolutionBriefVersionId && <span className="finding-review-outcome__version">Brief version reference: {finding.resolutionBriefVersionId}</span>}
                         <Link to={`/adversarial-graph?projectId=${projectId}&runId=${active.id}`}>Inspect review history and any approved patch</Link>
                     </section>}
-                    {finding.evidence.length > 0 && <details><summary>Supporting context and analyst reasoning</summary>
-                        {finding.evidence.map((item, index) => <blockquote key={index}>{item}</blockquote>)}
-                        {finding.originalOutputs.map((item, index) => <p key={index}>{item}</p>)}
-                    </details>}
                     {finding.reviewStatus === "PENDING" && <>
                         <label className="finding-review-response">Optional decision explanation — saved to graph history
                             <textarea value={responseDrafts[finding.id] ?? ""}

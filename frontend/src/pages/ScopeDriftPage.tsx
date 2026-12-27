@@ -12,6 +12,7 @@ import ProjectSelector from "../components/ui/ProjectSelector";
 import Skeleton from "../components/ui/Skeleton";
 import { useSearchParams } from "react-router-dom";
 import type { ProjectSummary, ScopeChangeResponse } from "../types/api";
+import { apiDateTimeValue, formatIstDateTime } from "../utils/dateTime";
 import {
     closeReviewAudio,
     playApprovalChime,
@@ -401,8 +402,8 @@ function ScopeDriftPage() {
                                             </span>
                                         )}
                                         <div className="scope-change__footer">
-                                            <time dateTime={change.createdAt}>
-                                                {new Date(change.createdAt).toLocaleString()}
+                                            <time dateTime={apiDateTimeValue(change.createdAt)}>
+                                                {formatIstDateTime(change.createdAt)}
                                             </time>
                                             {change.reviewStatus === "PENDING" && (
                                                 <div className="scope-review-actions">

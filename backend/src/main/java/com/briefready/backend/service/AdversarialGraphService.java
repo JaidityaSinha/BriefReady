@@ -48,29 +48,12 @@ public class AdversarialGraphService {
     }
 
     @Transactional(readOnly = true)
-    @SuppressWarnings("unchecked")
     public AdversarialGraphResponseDTO get(UUID projectId, UUID runId) {
         AdversarialRun run = runs.findByIdAndProjectId(runId, projectId)
                 .orElseThrow(() -> new ResourceNotFoundException("Adversarial run was not found"));
         Map<String, AdversarialGraphResponseDTO.Node> nodes = new LinkedHashMap<>();
         List<AdversarialGraphResponseDTO.Edge> edges = new ArrayList<>();
         Set<String> edgeIds = new LinkedHashSet<>();
-        Map<String, Map<String, Object>> requirements = new LinkedHashMap<>();
-
-        try {
-            Map<String, Object> snapshot = mapper.readValue(run.getContextSnapshot(), Map.class);
-            Object raw = snapshot.get("requirements");
-            if (raw instanceof List<?> list) {
-                for (Object item : list) {
-                    if (item instanceof Map<?, ?> requirement && requirement.get("id") != null) {
-                        requirements.put(requirement.get("id").toString(), (Map<String, Object>) requirement);
-                    }
-                }
-            }
-        } catch (JacksonException exception) {
-            throw new IllegalStateException("Stored context snapshot is invalid", exception);
-        }
-
         addNode(nodes, "run:" + runId, "RUN", "Adversarial run", data(
                 "status", run.getStatus() == null ? null : run.getStatus().name(),
                 "createdAt", run.getCreatedAt(), "completedAt", run.getCompletedAt(),
@@ -113,7 +96,7 @@ public class AdversarialGraphService {
                     "confidence", finding.getConfidence(), "priority", finding.getPriority(),
                     "reviewStatus", finding.getReviewStatus().name(), "reasoning", finding.getFailureScenario(),
                     "analysts", analystsForFinding, "riskBasis", finding.getRiskBasis(),
-                    "resolution", finding.getResolution(), "originalOutputs", readList(finding.getOriginalOutput()),
+                    "resolution", finding.getResolution(),
                     "resolutionActorUserId", finding.getResolutionActor() == null ? null : finding.getResolutionActor().getId(),
                     "resolutionActorEmail", finding.getResolutionActor() == null ? null : finding.getResolutionActor().getEmail(),
                     "resolutionAt", finding.getResolutionAt(), "resolutionBriefVersionId",
@@ -136,26 +119,6 @@ public class AdversarialGraphService {
                         analystId, findingId, "IDENTIFIED_BY", null);
             }
 
-            for (String requirementId : readList(finding.getAffectedRequirementIds())) {
-                Map<String, Object> requirement = requirements.get(requirementId);
-                if (requirement == null) continue;
-                String nodeId = "requirement:" + requirementId;
-                addNode(nodes, nodeId, "REQUIREMENT",
-                        Objects.toString(requirement.getOrDefault("title", "Requirement")),
-                        data("requirementId", requirementId,
-                                "description", Objects.toString(requirement.get("description"), "")));
-                addEdge(nodes, edges, edgeIds, "affects:" + requirementId + ":" + finding.getId(),
-                        nodeId, findingId, "AFFECTS", null);
-            }
-
-            List<String> evidence = readList(finding.getEvidence());
-            for (int index = 0; index < evidence.size(); index++) {
-                String evidenceId = "evidence:" + finding.getId() + ":" + index;
-                addNode(nodes, evidenceId, "EVIDENCE", evidence.get(index),
-                        data("origin", "SOURCE_EVIDENCE", "excerpt", evidence.get(index)));
-                addEdge(nodes, edges, edgeIds, "supported:" + finding.getId() + ":" + index,
-                        findingId, evidenceId, "SUPPORTED_BY", null);
-            }
 
             if (finding.getSuggestedMitigation() != null && !finding.getSuggestedMitigation().isBlank()) {
                 String mitigationId = "mitigation:" + finding.getId();

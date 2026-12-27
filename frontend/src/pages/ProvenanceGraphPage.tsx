@@ -38,6 +38,7 @@ import type {
 } from "../types/api";
 import { getLastOpenedProjectId } from "../utils/projectSelection";
 import { useNodeDragPhysics } from "../hooks/useNodeDragPhysics";
+import { apiDateTimeValue, formatIstDateTime, parseApiDate } from "../utils/dateTime";
 import "./ProvenanceGraphPage.css";
 
 type FlowNodeData = Record<string, unknown> & {
@@ -64,7 +65,7 @@ function getMostRecentlyModifiedProjectId(projects: ProjectSummary[]): string | 
     let mostRecentTimestamp = Number.NEGATIVE_INFINITY;
 
     for (const project of projects) {
-        const updatedAt = Date.parse(project.updatedAt);
+        const updatedAt = parseApiDate(project.updatedAt)?.getTime() ?? Number.NaN;
         if (Number.isFinite(updatedAt) && updatedAt > mostRecentTimestamp) {
             mostRecentProject = project;
             mostRecentTimestamp = updatedAt;
@@ -1336,8 +1337,8 @@ function ProvenanceGraphPage() {
                                                                 {selectedPersistedNode && (
                                                                     <span>{describeVersion(selectedPersistedNode, version)}</span>
                                                                 )}
-                                                                <time dateTime={version.createdAt}>
-                                                                    {new Date(version.createdAt).toLocaleString()}
+                                                                <time dateTime={apiDateTimeValue(version.createdAt)}>
+                                                                    {formatIstDateTime(version.createdAt)}
                                                                 </time>
                                                             </div>
                                                         </li>

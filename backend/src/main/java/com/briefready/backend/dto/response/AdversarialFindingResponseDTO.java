@@ -13,7 +13,6 @@ public record AdversarialFindingResponseDTO(
         String title,
         String failureScenario,
         List<UUID> affectedRequirementIds,
-        List<String> evidence,
         String severity,
         String likelihood,
         Double confidence,
@@ -28,6 +27,5 @@ public record AdversarialFindingResponseDTO(
         UUID resolutionActorUserId,
         LocalDateTime resolutionAt,
         List<String> analysts,
-        List<String> originalOutputs,
         LocalDateTime createdAt) {
 }

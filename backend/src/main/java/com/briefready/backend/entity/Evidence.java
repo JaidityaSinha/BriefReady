@@ -1,5 +1,7 @@
 package com.briefready.backend.entity;
 
+import com.briefready.backend.util.UtcDateTime;
+
 import jakarta.persistence.*;
 import lombok.*;
 import com.briefready.backend.enums.EvidenceLifecycleStatus;
@@ -52,7 +54,7 @@ public class Evidence {
 
     @PrePersist
     protected void onCreate() {
-        createdAt = LocalDateTime.now();
+        createdAt = UtcDateTime.now();
         if (lifecycleStatus == null) {
             lifecycleStatus = EvidenceLifecycleStatus.ACTIVE;
         }

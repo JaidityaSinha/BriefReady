@@ -23,6 +23,7 @@ import type {
     SnapshotDecision,
     SnapshotRequirement,
 } from "../types/api";
+import { apiDateTimeValue, formatIstDateTime } from "../utils/dateTime";
 import "./BriefHistoryPage.css";
 
 const EMPTY_PROJECTS: ProjectSummary[] = [];
@@ -399,8 +400,8 @@ function BriefHistoryPage() {
                                 </span>
                                 <span className="history-version-item__details">
                                     <strong>{version.changeSummary ?? "Brief snapshot"}</strong>
-                                    <time dateTime={version.createdAt}>
-                                        {new Date(version.createdAt).toLocaleString()}
+                                    <time dateTime={apiDateTimeValue(version.createdAt)}>
+                                        {formatIstDateTime(version.createdAt)}
                                     </time>
                                 </span>
                             </button>
@@ -431,8 +432,8 @@ function BriefHistoryPage() {
                                             {currentVersion.changeSummary ?? "Saved project brief snapshot"}
                                         </p>
                                     </div>
-                                    <time dateTime={currentVersion.createdAt}>
-                                        {new Date(currentVersion.createdAt).toLocaleString()}
+                                    <time dateTime={apiDateTimeValue(currentVersion.createdAt)}>
+                                        {formatIstDateTime(currentVersion.createdAt)}
                                     </time>
                                 </div>
 

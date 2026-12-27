@@ -1,5 +1,7 @@
 package com.briefready.backend.service;
 
+import com.briefready.backend.util.UtcDateTime;
+
 import com.briefready.backend.dto.response.AdversarialFindingResponseDTO;
 import com.briefready.backend.dto.response.AdversarialRunResponseDTO;
 import com.briefready.backend.entity.AdversarialFinding;
@@ -84,7 +86,7 @@ public class AdversarialRunService {
                             runs.findById(runId).ifPresent(pending -> {
                                 pending.setStatus(AdversarialRunStatus.FAILED);
                                 pending.setFailureMessage("Adversarial analysis could not be scheduled.");
-                                pending.setCompletedAt(java.time.LocalDateTime.now());
+                                pending.setCompletedAt(UtcDateTime.now());
                                 runs.save(pending);
                             });
                         } catch (RuntimeException ignored) { }
@@ -94,13 +96,13 @@ public class AdversarialRunService {
         } else {
             worker.execute(runId);
         }
-        return toResponse(run, List.of(), false);
+        return toResponse(run, List.of());
     }
 
     @Transactional(readOnly = true)
     public List<AdversarialRunResponseDTO> list(UUID projectId) {
         return runs.findByProjectIdOrderByCreatedAtDesc(projectId).stream()
-                .map(run -> toResponse(run, findings.findByRunIdAndMergedIntoFindingIdIsNullOrderByCreatedAtAsc(run.getId()), false))
+                .map(run -> toResponse(run, findings.findByRunIdAndMergedIntoFindingIdIsNullOrderByCreatedAtAsc(run.getId())))
                 .toList();
     }
 
@@ -108,7 +110,7 @@ public class AdversarialRunService {
     public AdversarialRunResponseDTO get(UUID projectId, UUID runId) {
         AdversarialRun run = runs.findByIdAndProjectId(runId, projectId)
                 .orElseThrow(() -> new ResourceNotFoundException("Adversarial run " + runId + " was not found"));
-        return toResponse(run, findings.findByRunIdAndMergedIntoFindingIdIsNullOrderByCreatedAtAsc(runId), true);
+        return toResponse(run, findings.findByRunIdAndMergedIntoFindingIdIsNullOrderByCreatedAtAsc(runId));
     }
 
     @Transactional
@@ -133,13 +135,11 @@ public class AdversarialRunService {
         } else worker.retryPrepared(runId, analyst, snapshot);
     }
 
-    private AdversarialRunResponseDTO toResponse(AdversarialRun run,
-            List<AdversarialFinding> savedFindings, boolean includeSnapshot) {
+    private AdversarialRunResponseDTO toResponse(AdversarialRun run, List<AdversarialFinding> savedFindings) {
         return new AdversarialRunResponseDTO(run.getId(), run.getProject().getId(),
                 run.getCreatedBy().getId(), run.getBriefVersion() == null ? null : run.getBriefVersion().getId(),
                 run.getBriefVersion() == null ? null : run.getBriefVersion().getVersionNumber(),
-                run.getStatus(), includeSnapshot ? run.getContextSnapshot() : null,
-                run.getContentHash(), run.getCreatedAt(),
+                run.getStatus(), run.getContentHash(), run.getCreatedAt(),
                 run.getStartedAt(), run.getCompletedAt(), run.getFailureMessage(),
                 run.isStale(), run.getStaleReason(), run.getStaleAt(),
                 analystExecutions.findByRunIdOrderByAnalystAsc(run.getId()).stream()
@@ -155,15 +155,14 @@ public class AdversarialRunService {
     private AdversarialFindingResponseDTO toFinding(AdversarialFinding finding) {
         return new AdversarialFindingResponseDTO(finding.getId(), finding.getRun().getId(),
                 finding.getAnalyst(), finding.getTitle(), finding.getFailureScenario(),
-                readUuidList(finding.getAffectedRequirementIds()), readStringList(finding.getEvidence()),
+                readUuidList(finding.getAffectedRequirementIds()),
                 finding.getSeverity(), finding.getLikelihood(), finding.getConfidence(), finding.getPriority(),
                 finding.getRiskBasis(), readStringList(finding.getAssumptions()),
                 readStringList(finding.getOpenQuestions()), finding.getSuggestedMitigation(),
                 finding.getReviewStatus(), finding.getResolution(),
                 finding.getResolutionBriefVersion()==null?null:finding.getResolutionBriefVersion().getId(),
                 finding.getResolutionActor()==null?null:finding.getResolutionActor().getId(),finding.getResolutionAt(),
-                readStringList(finding.getAnalysts()),
-                readStringList(finding.getOriginalOutput()), finding.getCreatedAt());
+                readStringList(finding.getAnalysts()), finding.getCreatedAt());
     }
 
     private List<UUID> readUuidList(String json) {

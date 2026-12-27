@@ -20,6 +20,7 @@ import {
     getProjectDashboard,
 } from "../services/projectApi";
 import type { ProjectDashboardItem } from "../types/api";
+import { formatIstDate } from "../utils/dateTime";
 import "./OverviewPage.css";
 
 const EMPTY_PROJECTS: ProjectDashboardItem[] = [];
@@ -211,7 +212,7 @@ function OverviewPage() {
                                     <span className="recent-project__name">
                                         <strong>{project.name}</strong>
                                         <small>
-                                            Updated {new Date(project.updatedAt).toLocaleDateString()}
+                                            Updated {formatIstDate(project.updatedAt)}
                                         </small>
                                     </span>
                                 </Link>

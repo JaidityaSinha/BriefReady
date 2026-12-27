@@ -1,5 +1,7 @@
 package com.briefready.backend.service;
 
+import com.briefready.backend.util.UtcDateTime;
+
 import com.briefready.backend.entity.*;
 import com.briefready.backend.enums.*;
 import com.briefready.backend.exception.ResourceNotFoundException;
@@ -7,7 +9,6 @@ import com.briefready.backend.repository.*;
 import org.junit.jupiter.api.Test;
 import tools.jackson.databind.ObjectMapper;
 
-import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -44,8 +45,8 @@ class ProjectReadServiceTest {
                 .id(projectId)
                 .name("Login project")
                 .originalRequest("Build login")
-                .createdAt(LocalDateTime.now())
-                .updatedAt(LocalDateTime.now())
+                .createdAt(UtcDateTime.now())
+                .updatedAt(UtcDateTime.now())
                 .build();
         Requirement requirement = Requirement.builder()
                 .id(requirementId)
@@ -55,7 +56,7 @@ class ProjectReadServiceTest {
                 .status(RequirementStatus.CONFIRMED)
                 .approvalStatus(ApprovalStatus.PENDING)
                 .sourceText("login")
-                .createdAt(LocalDateTime.now())
+                .createdAt(UtcDateTime.now())
                 .build();
         Evidence evidenceRecord = Evidence.builder()
                 .id(evidenceId)
@@ -64,7 +65,7 @@ class ProjectReadServiceTest {
                 .sourceText("login")
                 .startOffset(6)
                 .endOffset(11)
-                .createdAt(LocalDateTime.now())
+                .createdAt(UtcDateTime.now())
                 .build();
         RequirementRelation relation = RequirementRelation.builder()
                 .id(UUID.randomUUID())
@@ -148,7 +149,7 @@ class ProjectReadServiceTest {
                 .minorVersion(0)
                 .snapshot("{\"projectOverview\":\"Login\"}")
                 .changeSummary("Initial")
-                .createdAt(LocalDateTime.now())
+                .createdAt(UtcDateTime.now())
                 .build();
         when(projects.existsById(projectId)).thenReturn(true);
         when(versions.findByProjectIdAndVersionNumber(projectId, 1))

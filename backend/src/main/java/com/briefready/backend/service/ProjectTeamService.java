@@ -1,5 +1,7 @@
 package com.briefready.backend.service;
 
+import com.briefready.backend.util.UtcDateTime;
+
 import com.briefready.backend.entity.*;
 import com.briefready.backend.enums.*;
 import com.briefready.backend.exception.ResourceConflictException;
@@ -72,7 +74,7 @@ public class ProjectTeamService {
         UserAccount inviter = user(actor.id());
         ProjectInvitation invitation = ProjectInvitation.builder().project(p).email(normalizedEmail)
                 .role(role).tokenHash(hash(token)).status(InvitationStatus.PENDING).invitedBy(inviter)
-                .expiresAt(LocalDateTime.now().plusDays(INVITATION_DAYS)).build();
+                .expiresAt(UtcDateTime.now().plusDays(INVITATION_DAYS)).build();
         invitations.save(invitation);
         event(p, inviter, null, "INVITATION_CREATED", null, role, normalizedEmail);
         return new InvitationCreated(invitation.getId(), normalizedEmail, role, invitation.getStatus(),
@@ -82,7 +84,7 @@ public class ProjectTeamService {
     @Transactional
     public List<InvitationView> invitations(UUID projectId, AuthenticatedUser actor) {
         authorization.requireManager(actor, projectId);
-        LocalDateTime now = LocalDateTime.now();
+        LocalDateTime now = UtcDateTime.now();
         List<ProjectInvitation> rows = invitations.findByProjectIdOrderByCreatedAtDesc(projectId);
         rows.stream().filter(i -> i.getStatus() == InvitationStatus.PENDING && !i.getExpiresAt().isAfter(now))
                 .forEach(i -> i.setStatus(InvitationStatus.EXPIRED));
@@ -98,7 +100,7 @@ public class ProjectTeamService {
         invitation = invitations.findById(invitation.getId()).orElseThrow();
         if (invitation.getStatus() != InvitationStatus.PENDING)
             throw new ResourceConflictException("Invitation is no longer pending.");
-        if (!invitation.getExpiresAt().isAfter(LocalDateTime.now())) {
+        if (!invitation.getExpiresAt().isAfter(UtcDateTime.now())) {
             invitation.setStatus(InvitationStatus.EXPIRED);
             return new AcceptResult(false, "Invitation expired.", p.getId());
         }
@@ -111,12 +113,12 @@ public class ProjectTeamService {
         if (existing == null) existing = ProjectMembership.builder().project(p).user(accepting).build();
         existing.setRole(invitation.getRole());
         existing.setActive(true);
-        existing.setJoinedAt(LocalDateTime.now());
+        existing.setJoinedAt(UtcDateTime.now());
         existing.setRemovedAt(null);
         memberships.save(existing);
         invitation.setStatus(InvitationStatus.ACCEPTED);
         invitation.setAcceptedBy(accepting);
-        invitation.setAcceptedAt(LocalDateTime.now());
+        invitation.setAcceptedAt(UtcDateTime.now());
         event(p, accepting, accepting, "INVITATION_ACCEPTED", null, invitation.getRole(), invitation.getEmail());
         return new AcceptResult(true, "Invitation accepted.", p.getId());
     }
@@ -129,7 +131,7 @@ public class ProjectTeamService {
                 .orElseThrow(() -> new ResourceNotFoundException("Invitation not found."));
         if (i.getStatus() != InvitationStatus.PENDING) throw new ResourceConflictException("Invitation is no longer pending.");
         checkCanInvite(activeMembership(projectId, actor.id()).getRole(), i.getRole());
-        i.setStatus(InvitationStatus.REVOKED); i.setRevokedAt(LocalDateTime.now());
+        i.setStatus(InvitationStatus.REVOKED); i.setRevokedAt(UtcDateTime.now());
         event(p, user(actor.id()), null, "INVITATION_REVOKED", i.getRole(), null, i.getEmail());
     }
 
@@ -162,7 +164,7 @@ public class ProjectTeamService {
             throw new AccessDeniedException("This project role is not permitted.");
         if (acting.getRole() == ProjectRole.PROJECT_MANAGER && target.getRole() == ProjectRole.PROJECT_MANAGER)
             throw new AccessDeniedException("Project Managers cannot remove other Project Managers.");
-        target.setActive(false); target.setRemovedAt(LocalDateTime.now());
+        target.setActive(false); target.setRemovedAt(UtcDateTime.now());
         event(p, user(actor.id()), target.getUser(), "MEMBER_REMOVED", target.getRole(), null, null);
     }
 
@@ -174,7 +176,7 @@ public class ProjectTeamService {
             throw new ResourceConflictException("Transfer ownership before leaving the project.");
         if (!memberships.existsByProjectIdAndRoleAndActiveTrue(projectId, ProjectRole.OWNER))
             throw new ResourceConflictException("An Owner must remain in the project.");
-        membership.setActive(false); membership.setRemovedAt(LocalDateTime.now());
+        membership.setActive(false); membership.setRemovedAt(UtcDateTime.now());
         event(p, user(actor.id()), user(actor.id()), "MEMBER_LEFT", membership.getRole(), null, null);
     }
 
@@ -186,12 +188,12 @@ public class ProjectTeamService {
         ProjectMembership target = activeMembership(projectId, targetId);
         UserAccount owner = user(actor.id());
         transfers.findByProjectIdAndStatus(projectId, OwnershipTransferStatus.PENDING).forEach(t -> {
-            t.setStatus(OwnershipTransferStatus.REVOKED); t.setRevokedAt(LocalDateTime.now());
+            t.setStatus(OwnershipTransferStatus.REVOKED); t.setRevokedAt(UtcDateTime.now());
         });
         String raw = token();
         OwnershipTransfer transfer = OwnershipTransfer.builder().project(p).fromUser(owner).toUser(target.getUser())
                 .tokenHash(hash(raw)).status(OwnershipTransferStatus.PENDING)
-                .expiresAt(LocalDateTime.now().plusDays(INVITATION_DAYS)).build();
+                .expiresAt(UtcDateTime.now().plusDays(INVITATION_DAYS)).build();
         transfers.save(transfer);
         event(p, owner, target.getUser(), "OWNERSHIP_TRANSFER_PROPOSED", ProjectRole.OWNER,
                 target.getRole(), null);
@@ -209,7 +211,7 @@ public class ProjectTeamService {
             throw new ResourceConflictException("Ownership transfer is no longer pending.");
         if (!transfer.getToUser().getId().equals(actor.id()))
             throw new AccessDeniedException("Only the proposed recipient can accept this transfer.");
-        if (!transfer.getExpiresAt().isAfter(LocalDateTime.now())) {
+        if (!transfer.getExpiresAt().isAfter(UtcDateTime.now())) {
             transfer.setStatus(OwnershipTransferStatus.EXPIRED);
             return new AcceptResult(false, "Ownership transfer expired.", p.getId());
         }
@@ -224,7 +226,7 @@ public class ProjectTeamService {
         next.setRole(ProjectRole.OWNER);
         memberships.flush();
         transfer.setStatus(OwnershipTransferStatus.ACCEPTED);
-        transfer.setAcceptedAt(LocalDateTime.now());
+        transfer.setAcceptedAt(UtcDateTime.now());
         event(p, user(actor.id()), previous.getUser(), "OWNERSHIP_TRANSFER_ACCEPTED", ProjectRole.OWNER,
                 ProjectRole.PROJECT_MANAGER, null);
         return new AcceptResult(true, "Ownership transferred.", p.getId());
@@ -237,7 +239,7 @@ public class ProjectTeamService {
         OwnershipTransfer t = transfers.findById(transferId).filter(x -> x.getProject().getId().equals(projectId))
                 .orElseThrow(() -> new ResourceNotFoundException("Ownership transfer not found."));
         if (t.getStatus() != OwnershipTransferStatus.PENDING) throw new ResourceConflictException("Transfer is no longer pending.");
-        t.setStatus(OwnershipTransferStatus.REVOKED); t.setRevokedAt(LocalDateTime.now());
+        t.setStatus(OwnershipTransferStatus.REVOKED); t.setRevokedAt(UtcDateTime.now());
         event(p, user(actor.id()), t.getToUser(), "OWNERSHIP_TRANSFER_REVOKED", null, null, null);
     }
 
@@ -264,7 +266,7 @@ public class ProjectTeamService {
     private UserAccount user(UUID id) { return users.findById(id).orElseThrow(() -> new ResourceNotFoundException("User not found.")); }
     private MemberView memberView(ProjectMembership m) { return new MemberView(m.getUser().getId(), m.getUser().getEmail(), m.getUser().getDisplayName(), m.getRole(), m.getJoinedAt()); }
     private void event(Project project, UserAccount actor, UserAccount subject, String type, ProjectRole before, ProjectRole after, String details) {
-        audit.save(ProjectAuditEvent.builder().project(project).actor(actor).subject(subject).eventType(type).previousRole(before).nextRole(after).details(details).createdAt(LocalDateTime.now()).build());
+        audit.save(ProjectAuditEvent.builder().project(project).actor(actor).subject(subject).eventType(type).previousRole(before).nextRole(after).details(details).createdAt(UtcDateTime.now()).build());
     }
     private String normalizeEmail(String email) { return email == null ? "" : email.trim().toLowerCase(Locale.ROOT); }
     private String token() { byte[] bytes = new byte[32]; RANDOM.nextBytes(bytes); return Base64.getUrlEncoder().withoutPadding().encodeToString(bytes); }

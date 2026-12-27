@@ -1,5 +1,7 @@
 package com.briefready.backend.entity;
 
+import com.briefready.backend.util.UtcDateTime;
+
 import com.briefready.backend.enums.ScopeChangeReviewStatus;
 import com.briefready.backend.enums.ScopeChangeType;
 import com.briefready.backend.enums.ScopeImpact;
@@ -98,7 +100,7 @@ public class ScopeChange {
 
     @PrePersist
     protected void onCreate() {
-        createdAt = LocalDateTime.now();
+        createdAt = UtcDateTime.now();
         if (reviewStatus == null) {
             reviewStatus = ScopeChangeReviewStatus.PENDING;
         }

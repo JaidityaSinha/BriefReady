@@ -1,5 +1,7 @@
 package com.briefready.backend.controller;
 
+import com.briefready.backend.util.UtcDateTime;
+
 import com.briefready.backend.entity.Project;
 import com.briefready.backend.entity.ProjectMembership;
 import com.briefready.backend.entity.UserAccount;
@@ -20,7 +22,6 @@ import org.springframework.test.web.servlet.MockMvc;
 
 import java.net.URLDecoder;
 import java.nio.charset.StandardCharsets;
-import java.time.LocalDateTime;
 import java.util.Map;
 import java.util.UUID;
 
@@ -141,7 +142,7 @@ class ProjectTeamIntegrationTest {
         var response = mapper.readTree(body);
         String rawToken = response.get("acceptanceUrl").asString().split("token=")[1];
         var invitation = invitations.findById(UUID.fromString(response.get("id").asString())).orElseThrow();
-        invitation.setExpiresAt(LocalDateTime.now().minusSeconds(1));
+        invitation.setExpiresAt(UtcDateTime.now().minusSeconds(1));
         invitations.saveAndFlush(invitation);
         String invitee = register(invitation.getEmail());
         mvc.perform(post("/api/v1/team/invitations/accept").header("Authorization", bearer(invitee))

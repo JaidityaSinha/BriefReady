@@ -1,5 +1,7 @@
 package com.briefready.backend.entity;
 
+import com.briefready.backend.util.UtcDateTime;
+
 import jakarta.persistence.*;
 import lombok.*;
 
@@ -39,7 +41,7 @@ public class AuthSession {
     @PrePersist
     protected void onCreate() {
         if (createdAt == null) {
-            createdAt = LocalDateTime.now();
+            createdAt = UtcDateTime.now();
         }
     }
 }

@@ -11,7 +11,7 @@ import static org.mockito.Mockito.*;
 
 class AdversarialGraphServiceTest {
     @Test
-    void graphSeparatesSourceEvidenceAndAiReasoningForOneRun() {
+    void graphDoesNotExposeSupportingContext() {
         UUID projectId=UUID.randomUUID(),runId=UUID.randomUUID(),requirementId=UUID.randomUUID(),findingId=UUID.randomUUID();
         var project=Project.builder().id(projectId).build();
         var run=AdversarialRun.builder().id(runId).project(project).contextSnapshot("{\"requirements\":[{\"id\":\""+requirementId+"\",\"title\":\"Checkout\",\"description\":\"Pay safely\"}]}").build();
@@ -33,10 +33,14 @@ class AdversarialGraphServiceTest {
         var graph=new AdversarialGraphService(runs,findings,relationships,analystExecutions,reviewEvents,
                 new ObjectMapper()).get(projectId,runId);
 
-        assertTrue(graph.nodes().stream().anyMatch(node->node.type().equals("EVIDENCE")&&"SOURCE_EVIDENCE".equals(node.data().get("origin"))));
+        assertFalse(graph.nodes().stream().anyMatch(node->node.type().equals("EVIDENCE") || node.type().equals("REQUIREMENT")));
         assertTrue(graph.nodes().stream().anyMatch(node->node.type().equals("FINDING")&&node.data().get("reasoning").equals(finding.getFailureScenario())));
-        assertTrue(graph.edges().stream().anyMatch(edge->edge.relationshipType().equals("AFFECTS")));
-        assertTrue(graph.edges().stream().anyMatch(edge->edge.relationshipType().equals("SUPPORTED_BY")));
+        assertFalse(graph.edges().stream().anyMatch(edge->edge.relationshipType().equals("AFFECTS")
+                || edge.relationshipType().equals("SUPPORTED_BY")));
+        assertTrue(graph.nodes().stream().noneMatch(node->node.data().containsKey("excerpt")
+                || node.data().containsKey("description") || node.data().containsKey("originalOutputs")));
+        String serializedGraph = new ObjectMapper().valueToTree(graph).toString();
+        assertFalse(serializedGraph.contains("Pay safely"));
     }
 
     @Test

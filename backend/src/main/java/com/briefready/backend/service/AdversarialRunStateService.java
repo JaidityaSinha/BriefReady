@@ -1,5 +1,7 @@
 package com.briefready.backend.service;
 
+import com.briefready.backend.util.UtcDateTime;
+
 import com.briefready.backend.dto.response.AdversarialAiFindingDTO;
 import com.briefready.backend.entity.AdversarialFinding;
 import com.briefready.backend.entity.AdversarialRun;
@@ -41,7 +43,7 @@ public class AdversarialRunStateService {
         AdversarialRun run = run(runId);
         if (run.getStatus() != AdversarialRunStatus.PENDING) return null;
         run.setStatus(AdversarialRunStatus.RUNNING);
-        run.setStartedAt(LocalDateTime.now());
+        run.setStartedAt(UtcDateTime.now());
         runs.save(run);
         return run.getContextSnapshot();
     }
@@ -55,11 +57,11 @@ public class AdversarialRunStateService {
         if (!retry && execution.getStatus() != AdversarialAnalystStatus.PENDING) return null;
         execution.setStatus(AdversarialAnalystStatus.RUNNING);
         execution.setAttempts(execution.getAttempts() + 1);
-        execution.setStartedAt(LocalDateTime.now());
+        execution.setStartedAt(UtcDateTime.now());
         execution.setCompletedAt(null);
         execution.setFailureMessage(null);
         run.setStatus(AdversarialRunStatus.RUNNING);
-        if (run.getStartedAt() == null) run.setStartedAt(LocalDateTime.now());
+        if (run.getStartedAt() == null) run.setStartedAt(UtcDateTime.now());
         return run.getContextSnapshot();
     }
 
@@ -69,7 +71,7 @@ public class AdversarialRunStateService {
         persistFindings(runId, results, originalResults);
         AdversarialRun run = run(runId);
         run.setStatus(AdversarialRunStatus.COMPLETED);
-        run.setCompletedAt(LocalDateTime.now());
+        run.setCompletedAt(UtcDateTime.now());
         run.setFailureMessage(null);
     }
 
@@ -99,7 +101,7 @@ public class AdversarialRunStateService {
         persistFindings(runId, results, originalResults);
         analysts.findByRunIdAndAnalyst(runId, analyst).ifPresent(execution -> {
             execution.setStatus(AdversarialAnalystStatus.COMPLETED);
-            execution.setCompletedAt(LocalDateTime.now());
+            execution.setCompletedAt(UtcDateTime.now());
             execution.setFailureMessage(null);
         });
     }
@@ -110,7 +112,7 @@ public class AdversarialRunStateService {
         if (run.getStatus() != AdversarialRunStatus.RUNNING
                 && run.getStatus() != AdversarialRunStatus.PENDING) return;
         run.setStatus(AdversarialRunStatus.FAILED);
-        run.setCompletedAt(LocalDateTime.now());
+        run.setCompletedAt(UtcDateTime.now());
         run.setFailureMessage("Adversarial analysis failed. Start a new run to retry.");
         runs.save(run);
     }
@@ -119,14 +121,14 @@ public class AdversarialRunStateService {
     public void failAnalyst(UUID runId, String analyst, String message) {
         analysts.findByRunIdAndAnalyst(runId, analyst).ifPresent(execution -> {
             execution.setStatus(AdversarialAnalystStatus.FAILED);
-            execution.setCompletedAt(LocalDateTime.now());
+            execution.setCompletedAt(UtcDateTime.now());
             execution.setFailureMessage(message);
             try {
                 var prior = mapper.readTree(execution.getRetryHistory());
                 var history = mapper.createArrayNode();
                 prior.forEach(history::add);
                 history.addObject().put("attempt", execution.getAttempts())
-                        .put("failedAt", LocalDateTime.now().toString()).put("message", message);
+                        .put("failedAt", UtcDateTime.now().toString()).put("message", message);
                 execution.setRetryHistory(mapper.writeValueAsString(history));
             } catch (JacksonException exception) {
                 execution.setRetryHistory("[]");
@@ -146,7 +148,7 @@ public class AdversarialRunStateService {
         if (success + failed != states.size()) return;
         run.setStatus(success == states.size() ? AdversarialRunStatus.COMPLETED
                 : success > 0 ? AdversarialRunStatus.PARTIALLY_COMPLETED : AdversarialRunStatus.FAILED);
-        run.setCompletedAt(LocalDateTime.now());
+        run.setCompletedAt(UtcDateTime.now());
         run.setFailureMessage(failed == 0 ? null : "One or more analysts failed; retry is available for failed analysts.");
     }
 

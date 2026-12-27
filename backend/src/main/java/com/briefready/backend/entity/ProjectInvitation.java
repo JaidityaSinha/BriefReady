@@ -1,5 +1,7 @@
 package com.briefready.backend.entity;
 
+import com.briefready.backend.util.UtcDateTime;
+
 import com.briefready.backend.enums.InvitationStatus;
 import com.briefready.backend.enums.ProjectRole;
 import jakarta.persistence.*;
@@ -69,6 +71,6 @@ public class ProjectInvitation {
 
     @PrePersist
     protected void onCreate() {
-        if (createdAt == null) createdAt = LocalDateTime.now();
+        if (createdAt == null) createdAt = UtcDateTime.now();
     }
 }

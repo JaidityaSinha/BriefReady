@@ -1,5 +1,7 @@
 package com.briefready.backend.entity;
 
+import com.briefready.backend.util.UtcDateTime;
+
 import com.briefready.backend.enums.ProjectRole;
 import jakarta.persistence.*;
 import lombok.*;
@@ -54,7 +56,7 @@ public class ProjectMembership {
     @PrePersist
     protected void onCreate() {
         if (joinedAt == null) {
-            joinedAt = LocalDateTime.now();
+            joinedAt = UtcDateTime.now();
         }
     }
 }

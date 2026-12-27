@@ -1,5 +1,7 @@
 package com.briefready.backend.entity;
 
+import com.briefready.backend.util.UtcDateTime;
+
 import com.briefready.backend.enums.ClarificationStatus;
 import jakarta.persistence.*;
 import lombok.*;
@@ -46,7 +48,7 @@ public class Clarification {
 
     @PrePersist
     protected void onCreate() {
-        createdAt = LocalDateTime.now();
+        createdAt = UtcDateTime.now();
 
         if (status == null) {
             status = ClarificationStatus.OPEN;

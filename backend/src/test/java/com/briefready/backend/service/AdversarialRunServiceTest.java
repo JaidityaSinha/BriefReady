@@ -2,6 +2,7 @@ package com.briefready.backend.service;
 
 import com.briefready.backend.entity.AdversarialRun;
 import com.briefready.backend.entity.AdversarialAnalystExecution;
+import com.briefready.backend.entity.AdversarialFinding;
 import com.briefready.backend.entity.Project;
 import com.briefready.backend.entity.UserAccount;
 import com.briefready.backend.enums.AdversarialRunStatus;
@@ -77,6 +78,43 @@ class AdversarialRunServiceTest {
         assertThrows(ResourceConflictException.class, () -> service.start(projectId,
                 new AuthenticatedUser(UUID.randomUUID(), "owner@example.com", "Owner", UUID.randomUUID())));
         verifyNoInteractions(snapshots);
+    }
+
+    @Test
+    void getDoesNotExposePrivateContextOrSupportingEvidence() {
+        UUID projectId = UUID.randomUUID();
+        UUID runId = UUID.randomUUID();
+        UUID userId = UUID.randomUUID();
+        Project project = Project.builder().id(projectId).build();
+        UserAccount creator = UserAccount.builder().id(userId).email("owner@example.com")
+                .displayName("Owner").passwordHash("hash").build();
+        AdversarialRun run = AdversarialRun.builder().id(runId).project(project).createdBy(creator)
+                .status(AdversarialRunStatus.COMPLETED)
+                .contextSnapshot("{\"originalRequest\":\"PRIVATE SOURCE CONTEXT\"}").contentHash("hash").build();
+        AdversarialFinding finding = AdversarialFinding.builder().id(UUID.randomUUID()).run(run)
+                .analyst("SECURITY").analysts("[\"SECURITY\"]").title("Finding")
+                .failureScenario("A user could access another account.")
+                .affectedRequirementIds("[]").evidence("[\"PRIVATE SUPPORTING EXCERPT\"]")
+                .severity("HIGH").likelihood("MEDIUM").confidence(.8).priority("HIGH")
+                .riskBasis("CONDITIONAL").assumptions("[]").openQuestions("[]")
+                .suggestedMitigation("Check ownership.").reviewStatus(com.briefready.backend.enums.AdversarialReviewStatus.PENDING)
+                .originalOutput("[\"PRIVATE RAW ANALYST OUTPUT\"]").build();
+        AdversarialRunRepository runs = mock(AdversarialRunRepository.class);
+        AdversarialFindingRepository findings = mock(AdversarialFindingRepository.class);
+        AdversarialAnalystExecutionRepository analystExecutions = mock(AdversarialAnalystExecutionRepository.class);
+        when(runs.findByIdAndProjectId(runId, projectId)).thenReturn(Optional.of(run));
+        when(findings.findByRunIdAndMergedIntoFindingIdIsNullOrderByCreatedAtAsc(runId)).thenReturn(java.util.List.of(finding));
+        when(analystExecutions.findByRunIdOrderByAnalystAsc(runId)).thenReturn(java.util.List.of());
+        var service = new AdversarialRunService(mock(ProjectRepository.class), mock(UserAccountRepository.class),
+                runs, findings, mock(AdversarialContextSnapshotService.class), mock(AdversarialRunWorker.class),
+                new ObjectMapper(), analystExecutions, mock(AdversarialRunStateService.class));
+
+        String serializedResponse = new ObjectMapper().valueToTree(service.get(projectId, runId)).toString();
+
+        assertFalse(serializedResponse.contains("contextSnapshot"));
+        assertFalse(serializedResponse.contains("PRIVATE SOURCE CONTEXT"));
+        assertFalse(serializedResponse.contains("PRIVATE SUPPORTING EXCERPT"));
+        assertFalse(serializedResponse.contains("PRIVATE RAW ANALYST OUTPUT"));
     }
 
     @Test

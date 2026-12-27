@@ -1,5 +1,7 @@
 package com.briefready.backend.entity;
 
+import com.briefready.backend.util.UtcDateTime;
+
 import jakarta.persistence.*;
 import lombok.*;
 import java.time.LocalDateTime;
@@ -22,7 +24,7 @@ public class AdversarialFindingReviewEvent {
     @Column(columnDefinition="TEXT") private String resolution;
     @Column(nullable=false) private LocalDateTime createdAt;
     @PrePersist protected void onCreate() {
-        if (createdAt == null) createdAt=LocalDateTime.now();
+        if (createdAt == null) createdAt=UtcDateTime.now();
         if (eventType == null) eventType="DECISION";
     }
 }

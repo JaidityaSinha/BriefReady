@@ -1,5 +1,7 @@
 package com.briefready.backend.entity;
 
+import com.briefready.backend.util.UtcDateTime;
+
 import com.briefready.backend.enums.AdversarialReviewStatus;
 import jakarta.persistence.*;
 import lombok.*;
@@ -99,7 +101,7 @@ public class AdversarialFinding {
 
     @PrePersist
     protected void onCreate() {
-        if (createdAt == null) createdAt = LocalDateTime.now();
+        if (createdAt == null) createdAt = UtcDateTime.now();
         if (reviewStatus == null) reviewStatus = AdversarialReviewStatus.PENDING;
     }
 }

@@ -6,6 +6,7 @@ import AnimalAvatar from "../components/ui/AnimalAvatar";
 import Skeleton from "../components/ui/Skeleton";
 import { getApiErrorMessage, getProjects, getTeamAudit, getTeamInvitations, getTeamMembers, inviteOwnershipTransfer, inviteTeamMember, leaveProject, removeTeamMember, revokeTeamInvitation, updateTeamRole } from "../services/projectApi";
 import type { ProjectRole, ProjectSummary, TeamAuditEntry, TeamInvitation, TeamMember } from "../types/api";
+import { formatIstDate, formatIstDateTime } from "../utils/dateTime";
 
 const roleLabel: Record<ProjectRole, string> = {
     OWNER: "Owner",
@@ -244,7 +245,7 @@ function TeamAccessPage() {
                             <h2>Pending invitations</h2>
                             {invites.filter((invitation) => invitation.status === "PENDING").map((invitation) => (
                                 <article className="team-row" key={invitation.id}>
-                                    <div><strong>{invitation.email}</strong><small>{roleLabel[invitation.role]} · expires {new Date(invitation.expiresAt).toLocaleDateString()}</small></div>
+                                    <div><strong>{invitation.email}</strong><small>{roleLabel[invitation.role]} · expires {formatIstDate(invitation.expiresAt)}</small></div>
                                     <span className="role-pill">Pending</span>
                                     <button className="icon-button" title="Revoke invitation" onClick={() => void doAction(() => revokeTeamInvitation(projectId, invitation.id), "Invitation revoked.")}>Revoke</button>
                                 </article>
@@ -279,7 +280,7 @@ function TeamAccessPage() {
                             {audit.slice(0, 12).map((entry) => (
                                 <article className="team-row" key={entry.id}>
                                     <div><strong>{entry.eventType.replaceAll("_", " ")}</strong><small>{entry.actor} · {entry.subject}{entry.details ? ` · ${entry.details}` : ""}</small></div>
-                                    <time>{new Date(entry.createdAt).toLocaleString()}</time>
+                                    <time>{formatIstDateTime(entry.createdAt)}</time>
                                 </article>
                             ))}
                         </section>

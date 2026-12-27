@@ -1,5 +1,7 @@
 package com.briefready.backend.entity;
 
+import com.briefready.backend.util.UtcDateTime;
+
 import com.briefready.backend.enums.ApprovalStatus;
 import jakarta.persistence.*;
 import lombok.*;
@@ -40,7 +42,7 @@ public class Decision {
 
     @PrePersist
     protected void onCreate() {
-        createdAt = LocalDateTime.now();
+        createdAt = UtcDateTime.now();
 
         if (approvalStatus == null) {
             approvalStatus = ApprovalStatus.PENDING;

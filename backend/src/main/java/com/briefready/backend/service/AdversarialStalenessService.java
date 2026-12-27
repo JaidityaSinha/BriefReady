@@ -1,5 +1,7 @@
 package com.briefready.backend.service;
 
+import com.briefready.backend.util.UtcDateTime;
+
 import com.briefready.backend.enums.AdversarialRunStatus;
 import com.briefready.backend.repository.AdversarialRunRepository;
 import org.springframework.stereotype.Service;
@@ -14,7 +16,7 @@ public class AdversarialStalenessService {
     public AdversarialStalenessService(AdversarialRunRepository runs){this.runs=runs;}
     @Transactional
     public void markProjectStale(UUID projectId,String reason){
-        LocalDateTime now=LocalDateTime.now();
+        LocalDateTime now=UtcDateTime.now();
         runs.findByProjectIdOrderByCreatedAtDesc(projectId).stream()
                 .filter(run->Set.of(AdversarialRunStatus.COMPLETED,AdversarialRunStatus.PARTIALLY_COMPLETED).contains(run.getStatus()))
                 .filter(run->!run.isStale())

@@ -1,5 +1,7 @@
 package com.briefready.backend.service;
 
+import com.briefready.backend.util.UtcDateTime;
+
 import com.briefready.backend.dto.response.EvidenceDTO;
 import com.briefready.backend.dto.response.EvidenceResponseDTO;
 import com.briefready.backend.dto.response.ScopeChangeResponseDTO;
@@ -325,7 +327,7 @@ public class ScopeChangePersistenceService {
 
         change.setResultingRequirement(resultingRequirement);
         change.setReviewStatus(ScopeChangeReviewStatus.ACCEPTED);
-        change.setReviewedAt(LocalDateTime.now());
+        change.setReviewedAt(UtcDateTime.now());
 
         scopeChangeRepository.save(change);
 
@@ -393,7 +395,7 @@ public class ScopeChangePersistenceService {
         change.setAffectedRequirementIds(serializeAffectedIds(ids));
         change.setClassificationResolvedBy(userRepository.findById(actor.id())
                 .orElseThrow(() -> new ResourceNotFoundException("User was not found")));
-        change.setClassificationResolvedAt(LocalDateTime.now());
+        change.setClassificationResolvedAt(UtcDateTime.now());
         scopeChangeRepository.save(change);
         return toResponse(change);
     }
@@ -427,7 +429,7 @@ public class ScopeChangePersistenceService {
         }
 
         change.setReviewStatus(ScopeChangeReviewStatus.REJECTED);
-        change.setReviewedAt(LocalDateTime.now());
+        change.setReviewedAt(UtcDateTime.now());
 
         scopeChangeRepository.save(change);
 
@@ -487,7 +489,7 @@ public class ScopeChangePersistenceService {
         }
 
         change.setRemovalReviewStatus(decision);
-        change.setRemovalReviewedAt(LocalDateTime.now());
+        change.setRemovalReviewedAt(UtcDateTime.now());
 
         scopeChangeRepository.save(change);
 

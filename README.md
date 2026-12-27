@@ -1,4 +1,10 @@
+<p align="left">   <img src="https://img.shields.io/badge/Java-25-orange?logo=openjdk" alt="Java 25"/>   <img src="https://img.shields.io/badge/Spring%20Boot-4-brightgreen?logo=springboot" alt="Spring Boot"/>   <img src="https://img.shields.io/badge/FastAPI-Python-009688?logo=fastapi" alt="FastAPI"/>   <img src="https://img.shields.io/badge/React-19-61DAFB?logo=react" alt="React"/>   <img src="https://img.shields.io/badge/TypeScript-5-3178C6?logo=typescript" alt="TypeScript"/>   <img src="https://img.shields.io/badge/PostgreSQL-Database-4169E1?logo=postgresql" alt="PostgreSQL"/> </p>
+
+<img width="1920" height="1080" alt="image" src="https://github.com/user-attachments/assets/32a52055-3587-463e-adc9-48871a9602e1" /> <img width="1920" height="1080" alt="Screenshot 2026-12-23 193711" src="https://github.com/user-attachments/assets/e02ca536-fd34-4fd9-acf3-53b59fa2a066" />
+
+
 # BriefReady
+
 
 **BriefReady turns client requests into an evidence-backed project brief.** It helps teams separate confirmed scope from AI suggestions, review proposed scope changes, and keep decisions and brief versions traceable.
 

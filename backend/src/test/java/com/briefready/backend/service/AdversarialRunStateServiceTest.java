@@ -21,6 +21,54 @@ import static org.mockito.Mockito.*;
 
 class AdversarialRunStateServiceTest {
     @Test
+    void analystCompletesSuccessfullyWithNoFindings() {
+        UUID runId = UUID.randomUUID();
+        AdversarialRun run = AdversarialRun.builder().id(runId)
+                .status(AdversarialRunStatus.RUNNING).contextSnapshot("{}").build();
+        AdversarialRunRepository runs = mock(AdversarialRunRepository.class);
+        AdversarialFindingRepository findings = mock(AdversarialFindingRepository.class);
+        AdversarialAnalystExecutionRepository analysts = mock(AdversarialAnalystExecutionRepository.class);
+        List<AdversarialAnalystExecution> executions = List.of(
+                execution("EDGE_CASE", AdversarialAnalystStatus.COMPLETED),
+                execution("SECURITY", AdversarialAnalystStatus.RUNNING),
+                execution("FAILURE", AdversarialAnalystStatus.COMPLETED),
+                execution("FEASIBILITY", AdversarialAnalystStatus.COMPLETED));
+        when(runs.findById(runId)).thenReturn(Optional.of(run));
+        when(analysts.findByRunIdAndAnalyst(runId, "SECURITY")).thenReturn(Optional.of(executions.get(1)));
+        when(analysts.findByRunIdOrderByAnalystAsc(runId)).thenReturn(executions);
+        var state = new AdversarialRunStateService(runs, findings, new ObjectMapper(), analysts);
+
+        state.completeAnalyst(runId, "SECURITY", List.of(), List.of());
+        state.finalizeRun(runId);
+
+        assertEquals(AdversarialAnalystStatus.COMPLETED, executions.get(1).getStatus());
+        assertEquals(AdversarialRunStatus.COMPLETED, run.getStatus());
+        assertNotNull(executions.get(1).getCompletedAt());
+        verify(findings).saveAll(List.of());
+    }
+
+    @Test
+    void analystCompletesSuccessfullyWithMultipleFindings() {
+        UUID runId = UUID.randomUUID();
+        AdversarialRun run = AdversarialRun.builder().id(runId)
+                .status(AdversarialRunStatus.RUNNING).contextSnapshot("{}").build();
+        AdversarialRunRepository runs = mock(AdversarialRunRepository.class);
+        AdversarialFindingRepository findings = mock(AdversarialFindingRepository.class);
+        AdversarialAnalystExecutionRepository analysts = mock(AdversarialAnalystExecutionRepository.class);
+        var execution = execution("SECURITY", AdversarialAnalystStatus.RUNNING);
+        when(runs.findById(runId)).thenReturn(Optional.of(run));
+        when(analysts.findByRunIdAndAnalyst(runId, "SECURITY")).thenReturn(Optional.of(execution));
+        var state = new AdversarialRunStateService(runs, findings, new ObjectMapper(), analysts);
+
+        state.completeAnalyst(runId, "SECURITY", List.of(finding("MEDIUM"), finding("HIGH")), List.of());
+
+        assertEquals(AdversarialAnalystStatus.COMPLETED, execution.getStatus());
+        var saved = org.mockito.ArgumentCaptor.forClass(List.class);
+        verify(findings).saveAll(saved.capture());
+        assertEquals(2, saved.getValue().size());
+    }
+
+    @Test
     void oneFailedAnalystProducesPartialCompletionAndRetryHistory() {
         UUID runId = UUID.randomUUID();
         AdversarialRun run = AdversarialRun.builder().id(runId).status(AdversarialRunStatus.RUNNING).build();
@@ -39,6 +87,43 @@ class AdversarialRunStateServiceTest {
 
         assertEquals(AdversarialRunStatus.PARTIALLY_COMPLETED, run.getStatus());
         assertNotNull(run.getCompletedAt());
+    }
+
+    @Test
+    void allFailedAnalystsFailTheRun() {
+        UUID runId = UUID.randomUUID();
+        AdversarialRun run = AdversarialRun.builder().id(runId).status(AdversarialRunStatus.RUNNING).build();
+        AdversarialRunRepository runs = mock(AdversarialRunRepository.class);
+        AdversarialAnalystExecutionRepository analysts = mock(AdversarialAnalystExecutionRepository.class);
+        when(runs.findById(runId)).thenReturn(Optional.of(run));
+        when(analysts.findByRunIdOrderByAnalystAsc(runId)).thenReturn(List.of(
+                execution("EDGE_CASE", AdversarialAnalystStatus.FAILED),
+                execution("SECURITY", AdversarialAnalystStatus.FAILED),
+                execution("FAILURE", AdversarialAnalystStatus.FAILED),
+                execution("FEASIBILITY", AdversarialAnalystStatus.FAILED)));
+
+        new AdversarialRunStateService(runs, mock(AdversarialFindingRepository.class),
+                new ObjectMapper(), analysts).finalizeRun(runId);
+
+        assertEquals(AdversarialRunStatus.FAILED, run.getStatus());
+        assertNotNull(run.getCompletedAt());
+        assertNotNull(run.getFailureMessage());
+    }
+
+    @Test
+    void failedAnalystStoresFailureStateAndCompletionTime() {
+        UUID runId = UUID.randomUUID();
+        AdversarialAnalystExecution analyst = execution("SECURITY", AdversarialAnalystStatus.RUNNING);
+        AdversarialAnalystExecutionRepository analysts = mock(AdversarialAnalystExecutionRepository.class);
+        when(analysts.findByRunIdAndAnalyst(runId, "SECURITY")).thenReturn(Optional.of(analyst));
+
+        new AdversarialRunStateService(mock(AdversarialRunRepository.class),
+                mock(AdversarialFindingRepository.class), new ObjectMapper(), analysts)
+                .failAnalyst(runId, "SECURITY", "Analyst execution failed; retry is available.");
+
+        assertEquals(AdversarialAnalystStatus.FAILED, analyst.getStatus());
+        assertEquals("Analyst execution failed; retry is available.", analyst.getFailureMessage());
+        assertNotNull(analyst.getCompletedAt());
     }
 
     @Test

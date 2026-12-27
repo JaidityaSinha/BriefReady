@@ -69,7 +69,7 @@ public class AdversarialRunController {
     public AdversarialFindingResponseDTO review(@PathVariable UUID projectId, @PathVariable UUID runId,
             @PathVariable UUID findingId, @RequestBody @jakarta.validation.Valid AdversarialFindingReviewRequest request,
             @AuthenticationPrincipal AuthenticatedUser user) {
-        if(request.status()==com.briefready.backend.enums.AdversarialReviewStatus.ADDRESSED)
+        if(request.status()==com.briefready.backend.enums.AdversarialReviewStatus.ADDRESSED && !request.responseOnly())
             authorization.requireManager(user,projectId);
         else authorization.requireParticipant(user, projectId);
         return review.review(projectId,runId,findingId,request,user);

@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project version="4">
+  <component name="DataSourcePerFileMappings">
+    <file url="file://$PROJECT_DIR$/backend/src/main/resources/db/migration/V10__adversarial_review_patch_history.sql" value="2371955c-dd67-4f6a-8a7f-40180b12aedc" />
+    <file url="file://$PROJECT_DIR$/backend/src/main/resources/db/migration/V3__authentication.sql" value="2371955c-dd67-4f6a-8a7f-40180b12aedc" />
+    <file url="file://$PROJECT_DIR$/backend/src/main/resources/db/migration/V4__project_memberships.sql" value="2371955c-dd67-4f6a-8a7f-40180b12aedc" />
+    <file url="file://$PROJECT_DIR$/backend/src/main/resources/db/migration/V5__project_team_lifecycle.sql" value="2371955c-dd67-4f6a-8a7f-40180b12aedc" />
+    <file url="file://$PROJECT_DIR$/backend/src/main/resources/db/migration/V6__scope_drift_classification_review.sql" value="2371955c-dd67-4f6a-8a7f-40180b12aedc" />
+    <file url="file://$PROJECT_DIR$/backend/src/main/resources/db/migration/V7__adversarial_runs.sql" value="2371955c-dd67-4f6a-8a7f-40180b12aedc" />
+    <file url="file://$PROJECT_DIR$/backend/src/main/resources/db/migration/V8__adversarial_analysts_and_review.sql" value="2371955c-dd67-4f6a-8a7f-40180b12aedc" />
+    <file url="file://$PROJECT_DIR$/backend/src/main/resources/db/migration/V9__adversarial_resolution_patches_and_staleness.sql" value="2371955c-dd67-4f6a-8a7f-40180b12aedc" />
+  </component>
+</project>

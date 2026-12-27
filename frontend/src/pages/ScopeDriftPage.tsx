@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, type FormEvent } from "react";
+import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { AlertCircle, Check, LoaderCircle, Radar, X } from "lucide-react";
 import {
     analyzeScopeDrift,
@@ -12,6 +12,12 @@ import ProjectSelector from "../components/ui/ProjectSelector";
 import Skeleton from "../components/ui/Skeleton";
 import { useSearchParams } from "react-router-dom";
 import type { ProjectSummary, ScopeChangeResponse } from "../types/api";
+import {
+    closeReviewAudio,
+    playApprovalChime,
+    playRejectionCue,
+    prepareReviewAudio,
+} from "../utils/reviewFeedback";
 import "./ScopeDriftPage.css";
 
 const EMPTY_CHANGES: ScopeChangeResponse[] = [];
@@ -28,6 +34,16 @@ function ScopeDriftPage() {
     const [reviewingId, setReviewingId] = useState<string | null>(null);
     const [error, setError] = useState<string | null>(null);
     const [notice, setNotice] = useState<string | null>(null);
+    const [noticeTone, setNoticeTone] = useState<"success" | "rejected">("success");
+    const [decisionAnimation, setDecisionAnimation] = useState<{
+        id: string;
+        decision: "accept" | "reject";
+    } | null>(null);
+    const decisionTimeout = useRef<number | null>(null);
+
+    useEffect(() => () => {
+        if (decisionTimeout.current != null) window.clearTimeout(decisionTimeout.current);
+    }, []);
 
     useEffect(() => {
         let active = true;
@@ -105,6 +121,7 @@ function ScopeDriftPage() {
         setAnalyzing(true);
         setError(null);
         setNotice(null);
+        setNoticeTone("success");
         try {
             const result = await analyzeScopeDrift(projectId, requestText);
             setChanges((current) => {
@@ -139,6 +156,7 @@ function ScopeDriftPage() {
             : decision === "accept";
         if (decision === "accept" && !confirmed) return;
 
+        const reviewAudio = prepareReviewAudio();
         setReviewingId(change.id);
         setError(null);
         setNotice(null);
@@ -152,6 +170,11 @@ function ScopeDriftPage() {
             setChanges((current) =>
                 current.map((change) => change.id === updated.id ? updated : change),
             );
+            if (reviewAudio) {
+                if (decision === "accept") playApprovalChime(reviewAudio);
+                else playRejectionCue(reviewAudio);
+            }
+            setNoticeTone(decision === "accept" ? "success" : "rejected");
             setNotice(
                 decision === "accept"
                     ? change.changeType === "REMOVED"
@@ -159,7 +182,13 @@ function ScopeDriftPage() {
                         : "Change added to the Project Brief as a pending requirement review."
                     : "Proposal rejected and recorded in the Project Brief's rejected scope changes.",
             );
+            setDecisionAnimation({ id: change.id, decision });
+            if (decisionTimeout.current != null) window.clearTimeout(decisionTimeout.current);
+            decisionTimeout.current = window.setTimeout(() => setDecisionAnimation((current) =>
+                current?.id === change.id && current.decision === decision ? null : current), 720);
         } catch (reviewError: unknown) {
+            closeReviewAudio(reviewAudio);
+            setDecisionAnimation(null);
             setError(getApiErrorMessage(reviewError));
         } finally {
             setReviewingId(null);
@@ -196,7 +225,7 @@ function ScopeDriftPage() {
                         </div>
                     )}
                     {notice && (
-                        <div className="scope-toast scope-toast--notice" role="status">
+                        <div className={`scope-toast scope-toast--notice${noticeTone === "rejected" ? " scope-toast--rejected" : ""}`} role="status">
                             <Check size={17} />
                             <span>{notice}</span>
                         </div>
@@ -363,6 +392,14 @@ function ScopeDriftPage() {
                                         <p className="scope-change__reason type-body">
                                             <strong>Why flagged:</strong> {change.reason}
                                         </p>
+                                        {decisionAnimation?.id === change.id && (
+                                            <span className={`scope-decision-animation scope-decision-animation--${decisionAnimation.decision}`}>
+                                                <span className="scope-decision-animation__icon">
+                                                    {decisionAnimation.decision === "accept" ? <Check size={17} /> : <X size={17} />}
+                                                </span>
+                                                <span>{decisionAnimation.decision === "accept" ? "Accepted" : "Rejected"}</span>
+                                            </span>
+                                        )}
                                         <div className="scope-change__footer">
                                             <time dateTime={change.createdAt}>
                                                 {new Date(change.createdAt).toLocaleString()}

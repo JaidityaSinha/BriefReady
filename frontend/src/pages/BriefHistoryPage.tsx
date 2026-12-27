@@ -152,6 +152,7 @@ function compareSnapshots(
 function BriefHistoryPage() {
     const [searchParams, setSearchParams] = useSearchParams();
     const projectId = searchParams.get("projectId") ?? "";
+    const requestedVersionNumber = searchParams.get("versionNumber");
     const [projects, setProjects] = useState<ProjectSummary[]>(EMPTY_PROJECTS);
     const [versions, setVersions] = useState<BriefVersionSummary[]>([]);
     const [versionsProjectId, setVersionsProjectId] = useState("");
@@ -201,7 +202,11 @@ function BriefHistoryPage() {
                 if (!active) return;
                 setVersionsProjectId(projectId);
                 setVersions(result);
-                setSelectedVersionNumber(result[0]?.versionNumber ?? null);
+                const requested = Number(requestedVersionNumber);
+                const requestedExists = Number.isInteger(requested)
+                    && result.some((version) => version.versionNumber === requested);
+                setSelectedVersionNumber(requestedExists
+                    ? requested : result[0]?.versionNumber ?? null);
                 if (result.length === 0) setVersionsLoading(false);
             })
             .catch((loadError: unknown) => {
@@ -216,7 +221,7 @@ function BriefHistoryPage() {
         return () => {
             active = false;
         };
-    }, [projectId]);
+    }, [projectId, requestedVersionNumber]);
 
     useEffect(() => {
         if (!projectId
@@ -382,6 +387,11 @@ function BriefHistoryPage() {
                                     setSelectedVersionNumber(version.versionNumber);
                                     setCurrentVersion(null);
                                     setPreviousVersion(null);
+                                    setSearchParams((current) => {
+                                        const next = new URLSearchParams(current);
+                                        next.set("versionNumber", String(version.versionNumber));
+                                        return next;
+                                    });
                                 }}
                             >
                                 <span className="history-version-item__number">
@@ -466,6 +476,19 @@ function BriefHistoryPage() {
                                         </ul>
                                     ) : <p className="history-no-change">No requirements in this snapshot.</p>}
                                 </section>
+
+                                {currentVersion.snapshot.adversarialPatch != null && (
+                                    <section className="history-snapshot-section">
+                                        <div className="history-section-heading">
+                                            <h3>Adversarial finding patch</h3>
+                                        </div>
+                                        <pre className="history-adversarial-patch">
+                                            {typeof currentVersion.snapshot.adversarialPatch === "string"
+                                                ? currentVersion.snapshot.adversarialPatch
+                                                : JSON.stringify(currentVersion.snapshot.adversarialPatch, null, 2)}
+                                        </pre>
+                                    </section>
+                                )}
 
                                 <section className="history-snapshot-section">
                                     <div className="history-section-heading">

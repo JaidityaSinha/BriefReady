@@ -13,8 +13,16 @@ public class AdversarialFindingReviewEvent {
     private AdversarialFinding finding;
     @ManyToOne(fetch=FetchType.LAZY, optional=false) @JoinColumn(name="actor_user_id", nullable=false)
     private UserAccount actor;
+    @ManyToOne(fetch=FetchType.LAZY) @JoinColumn(name="brief_version_id")
+    private BriefVersion briefVersion;
+    @Builder.Default
+    @Column(name="event_type", length=16)
+    private String eventType = "DECISION";
     @Column(nullable=false, length=16) private String status;
     @Column(columnDefinition="TEXT") private String resolution;
     @Column(nullable=false) private LocalDateTime createdAt;
-    @PrePersist protected void onCreate() { if (createdAt == null) createdAt=LocalDateTime.now(); }
+    @PrePersist protected void onCreate() {
+        if (createdAt == null) createdAt=LocalDateTime.now();
+        if (eventType == null) eventType="DECISION";
+    }
 }

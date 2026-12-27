@@ -12,6 +12,7 @@ import AuthPage from "./pages/AuthPage";
 import { AuthProvider } from "./contexts/AuthContext";
 import { useAuth } from "./contexts/useAuth";
 import { Outlet, useLocation } from "react-router-dom";
+import PageLoadingSkeleton from "./components/ui/PageLoadingSkeleton";
 
 const ProvenanceGraphPage = lazy(() => import("./pages/ProvenanceGraphPage"));
 const ScopeDriftPage = lazy(() => import("./pages/ScopeDriftPage"));
@@ -25,7 +26,7 @@ const TeamAcceptancePage = lazy(() => import("./pages/TeamAcceptancePage"));
 function RequireAuth() {
   const { user, loading } = useAuth();
   const location = useLocation();
-  if (loading) return <p role="status">Checking your session…</p>;
+  if (loading) return <PageLoadingSkeleton label="Checking your session" fullScreen />;
   if (!user) {
     return <Navigate to="/login" replace state={{ from: location }} />;
   }
@@ -44,7 +45,7 @@ function App() {
             <Route
                 path="/brief"
                 element={
-                    <Suspense fallback={<p role="status">Loading project brief…</p>}>
+                    <Suspense fallback={<PageLoadingSkeleton label="Loading project brief" />}>
                         <ProjectBriefPage />
                     </Suspense>
                 }
@@ -52,7 +53,7 @@ function App() {
             <Route
                 path="/history"
                 element={
-                    <Suspense fallback={<p role="status">Loading brief history…</p>}>
+                    <Suspense fallback={<PageLoadingSkeleton label="Loading brief history" />}>
                         <BriefHistoryPage />
                     </Suspense>
                 }
@@ -60,7 +61,7 @@ function App() {
             <Route
                 path="/graph"
                 element={
-                    <Suspense fallback={<p role="status">Loading graph…</p>}>
+                    <Suspense fallback={<PageLoadingSkeleton label="Loading provenance graph" />}>
                         <ProvenanceGraphPage />
                     </Suspense>
                 }
@@ -68,20 +69,20 @@ function App() {
             <Route
                 path="/scope-drift"
                 element={
-                    <Suspense fallback={<p role="status">Loading scope review…</p>}>
+                    <Suspense fallback={<PageLoadingSkeleton label="Loading scope review" />}>
                         <ScopeDriftPage />
                     </Suspense>
                 }
             />
             <Route path="/adversarial-graph" element={
-                <Suspense fallback={<p role="status">Loading adversarial graph…</p>}>
+                <Suspense fallback={<PageLoadingSkeleton label="Loading adversarial graph" />}>
                     <AdversarialGraphPage />
                 </Suspense>
             } />
-            <Route path="/adversarial-testing" element={<Suspense fallback={<p role="status">Loading adversarial workspace…</p>}><AdversarialTestingPage /></Suspense>} />
-            <Route path="/team" element={<Suspense fallback={<p role="status">Loading team access…</p>}><TeamAccessPage /></Suspense>} />
-            <Route path="/invite" element={<Suspense fallback={<p role="status">Checking invitation…</p>}><TeamAcceptancePage kind="invite" /></Suspense>} />
-            <Route path="/ownership" element={<Suspense fallback={<p role="status">Checking transfer…</p>}><TeamAcceptancePage kind="ownership" /></Suspense>} />
+            <Route path="/adversarial-testing" element={<Suspense fallback={<PageLoadingSkeleton label="Loading adversarial workspace" />}><AdversarialTestingPage /></Suspense>} />
+            <Route path="/team" element={<Suspense fallback={<PageLoadingSkeleton label="Loading team access" />}><TeamAccessPage /></Suspense>} />
+            <Route path="/invite" element={<Suspense fallback={<PageLoadingSkeleton label="Checking invitation" />}><TeamAcceptancePage kind="invite" /></Suspense>} />
+            <Route path="/ownership" element={<Suspense fallback={<PageLoadingSkeleton label="Checking transfer" />}><TeamAcceptancePage kind="ownership" /></Suspense>} />
           </Route>
           </Route>
 

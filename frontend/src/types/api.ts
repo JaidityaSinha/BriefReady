@@ -67,7 +67,8 @@ export interface CreatedInvitation { id: string; email: string; role: ProjectRol
 export interface TeamAuditEntry { id: string; eventType: string; actor: string; subject: string; previousRole: ProjectRole | null; nextRole: ProjectRole | null; details: string; createdAt: string; }
 export interface AdversarialGraphNode {
     id: string;
-    type: "REQUIREMENT" | "ANALYST" | "FINDING" | "EVIDENCE" | "MITIGATION";
+    type: "RUN" | "REQUIREMENT" | "ANALYST" | "FINDING" | "EVIDENCE" | "MITIGATION"
+        | "DECISION" | "REVIEWER" | "HUMAN_RESPONSE" | "BRIEF_VERSION" | "BRIEF_PATCH";
     label: string;
     data: Record<string, unknown>;
 }
@@ -75,7 +76,7 @@ export interface AdversarialGraphEdge {
     id: string;
     source: string;
     target: string;
-    relationshipType: "AFFECTS" | "IDENTIFIED_BY" | "SUPPORTED_BY" | "MITIGATED_BY" | "RELATED_TO";
+    relationshipType: string;
     reason: string | null;
 }
 export interface AdversarialGraph {
@@ -286,6 +287,7 @@ export interface BriefSnapshot {
     decisions?: SnapshotDecision[];
     conflicts?: Array<string | { description?: string }>;
     suggestedDeliverables?: SnapshotDeliverable[];
+    adversarialPatch?: unknown;
     scopeChanges?: Array<{
         id: string;
         changeType: ScopeChangeType;

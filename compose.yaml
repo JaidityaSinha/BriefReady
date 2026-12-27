@@ -104,6 +104,7 @@ services:
         psql -v ON_ERROR_STOP=1 -f /migrations/V7__adversarial_runs.sql
         psql -v ON_ERROR_STOP=1 -f /migrations/V8__adversarial_analysts_and_review.sql
         psql -v ON_ERROR_STOP=1 -f /migrations/V9__adversarial_resolution_patches_and_staleness.sql
+        psql -v ON_ERROR_STOP=1 -f /migrations/V10__adversarial_review_patch_history.sql
 
         echo "Database migrations completed successfully."
     networks:

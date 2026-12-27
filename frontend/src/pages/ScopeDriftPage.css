@@ -78,6 +78,63 @@
     color: var(--color-success-text);
 }
 
+.scope-toast--rejected {
+    border-color: color-mix(in srgb, var(--color-danger-text) 28%, transparent);
+    background: var(--color-danger-surface);
+    color: var(--color-danger-text);
+}
+
+.scope-decision-animation {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    margin: 12px 0 2px;
+    font-size: var(--font-size-meta);
+    font-weight: var(--font-weight-semibold);
+    animation: scope-decision-pop 180ms ease-out both;
+}
+
+.scope-decision-animation__icon {
+    display: grid;
+    place-items: center;
+    width: 27px;
+    height: 27px;
+    border-radius: 50%;
+}
+
+.scope-decision-animation--accept,
+.scope-decision-animation--accept .scope-decision-animation__icon {
+    color: var(--color-success-text);
+}
+
+.scope-decision-animation--accept .scope-decision-animation__icon {
+    background: var(--color-success-surface);
+}
+
+.scope-decision-animation--reject,
+.scope-decision-animation--reject .scope-decision-animation__icon {
+    color: var(--color-danger-text);
+}
+
+.scope-decision-animation--reject .scope-decision-animation__icon {
+    background: var(--color-danger-surface);
+}
+
+.scope-decision-animation__icon svg path {
+    stroke-dasharray: 24;
+    stroke-dashoffset: 24;
+    animation: scope-decision-draw 360ms 80ms ease-out forwards;
+}
+
+@keyframes scope-decision-pop {
+    from { opacity: 0; transform: scale(0.72); }
+    to { opacity: 1; transform: scale(1); }
+}
+
+@keyframes scope-decision-draw {
+    to { stroke-dashoffset: 0; }
+}
+
 @keyframes scope-toast-in {
     from { opacity: 0; transform: translateX(18px) scale(0.98); }
     to { opacity: 1; transform: translateX(0) scale(1); }
@@ -493,6 +550,11 @@
     color: var(--color-success-text);
 }
 
+:root[data-theme="dark"] .scope-drift-page .scope-toast--rejected {
+    background: var(--color-danger-surface);
+    color: var(--color-danger-text);
+}
+
 :root[data-theme="dark"] .scope-drift-page :is(
     .scope-wording,
     .scope-wording--proposed
@@ -554,6 +616,13 @@
 @keyframes scope-spin {
     to {
         transform: rotate(360deg);
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .scope-decision-animation,
+    .scope-decision-animation__icon svg path {
+        animation-duration: 1ms !important;
     }
 }
 

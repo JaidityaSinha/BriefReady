@@ -137,7 +137,7 @@ For a production deployment:
 - Configure secrets through the hosting platform rather than committing them.
 - Point the frontend build’s `VITE_API_BASE_URL` to the public API base URL ending in `/api/v1`.
 - Set `FRONTEND_ORIGIN` to the deployed frontend origin and enable SPA fallback to `index.html` for the routes above.
-- Apply `V1__scope_drift_brief_lifecycle.sql` and `V2__brief_version_semantic_components.sql` to the database, then set `DDL_AUTO=validate`.
+- Apply all SQL migration scripts under `backend/src/main/resources/db/migration` in version order (V1–V10), then set `DDL_AUTO=validate`.
 - Use a Java 25 runtime for the Spring API.
 
 **Access note:** The current application has no sign-in or per-user data isolation. Do not store confidential client information in a publicly accessible deployment. CORS does not provide authentication.

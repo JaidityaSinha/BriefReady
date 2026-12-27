@@ -17,6 +17,7 @@ import {
 import "@xyflow/react/dist/style.css";
 import { AlertCircle, CircleHelp, GitBranch } from "lucide-react";
 import { Link, useSearchParams } from "react-router-dom";
+import Skeleton from "../components/ui/Skeleton";
 import ProjectSelector from "../components/ui/ProjectSelector";
 import {
     getApiErrorMessage,
@@ -941,8 +942,27 @@ function ProvenanceGraphPage() {
             )}
 
             {projectsLoading || projectDataLoading ? (
-                <div className="provenance-state" role="status">
-                    Loading project graph…
+                <div className="provenance-loading-skeleton" role="status" aria-label="Loading project graph">
+                    <div className="provenance-loading-skeleton__toolbar">
+                        <Skeleton width="25%" height={15} />
+                        <Skeleton width="42%" height={10} />
+                    </div>
+                    <div className="provenance-loading-skeleton__workspace">
+                        <div className="provenance-loading-skeleton__canvas">
+                            <span className="provenance-loading-skeleton__spokes" />
+                            <Skeleton className="provenance-loading-skeleton__source" width={190} height={72} />
+                            <Skeleton className="provenance-loading-skeleton__node provenance-loading-skeleton__node--one" width={142} height={62} />
+                            <Skeleton className="provenance-loading-skeleton__node provenance-loading-skeleton__node--two" width={142} height={62} />
+                            <Skeleton className="provenance-loading-skeleton__node provenance-loading-skeleton__node--three" width={142} height={62} />
+                        </div>
+                        <aside className="provenance-loading-skeleton__inspector">
+                            <Skeleton width="42%" height={14} />
+                            <Skeleton width="76%" height={21} />
+                            <Skeleton width="100%" height={72} />
+                            <Skeleton width="65%" height={10} />
+                            <Skeleton width="88%" height={10} />
+                        </aside>
+                    </div>
                 </div>
             ) : !projectId ? (
                 <div className="provenance-state provenance-state--empty">
@@ -1293,7 +1313,11 @@ function ProvenanceGraphPage() {
                                                 This relationship is shown between its source feature and related feature.
                                             </p>
                                         ) : historyLoading ? (
-                                            <p className="inspector-muted">Loading history…</p>
+                                            <div className="inspector-history-skeleton" role="status" aria-label="Loading node history">
+                                                <Skeleton width="48%" height={11} />
+                                                <Skeleton width="82%" height={9} />
+                                                <Skeleton width="68%" height={9} />
+                                            </div>
                                         ) : currentHistoryError ? (
                                             <p className="inspector-error">{currentHistoryError}</p>
                                         ) : versions.length > 0 ? (

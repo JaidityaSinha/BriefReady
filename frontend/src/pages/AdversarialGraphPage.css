@@ -1,46 +1,93 @@
-.adversarial-graph-page { max-width: 1500px; margin: 0 auto; }
+.adversarial-graph-page { --adversarial-edge-pending:#969da7; max-width: 1500px; margin: 0 auto; font-family:var(--font-body); }
 .adversarial-graph-header { display:flex; justify-content:space-between; align-items:flex-end; gap:24px; margin-bottom:20px; }
 .adversarial-graph-header h1 { margin:0; font-size:var(--font-size-display); line-height:1.15; }
-.adversarial-graph-header p { max-width:680px; margin:8px 0 0; color:var(--color-text-secondary); }
+.adversarial-graph-header p { max-width:720px; margin:8px 0 0; color:var(--color-text-secondary); font-size:var(--font-size-lead); line-height:1.5; }
 .adversarial-graph-header label,.adversarial-graph-toolbar label { display:grid; gap:5px; color:var(--color-muted); font-size:var(--font-size-meta); }
 .adversarial-graph-header select,.adversarial-graph-toolbar select { min-width:190px; padding:9px 11px; border:1px solid var(--color-border); border-radius:8px; color:var(--color-text); background:var(--color-surface); }
 .adversarial-graph-toolbar { display:flex; flex-wrap:wrap; align-items:end; gap:14px; padding:13px 16px; border:1px solid var(--color-border); border-bottom:0; border-radius:10px 10px 0 0; background:var(--color-surface); }
 .adversarial-run-state { margin-left:auto; padding:7px 10px; border-radius:99px; background:var(--color-surface-muted); color:var(--color-text-secondary); font-size:var(--font-size-meta); }
 .adversarial-run-state--completed { background:var(--color-success-surface); color:var(--color-success-text); }
 .adversarial-run-state--partially_completed,.adversarial-run-state--running { background:var(--color-warning-surface); color:var(--color-warning-text); }
-.adversarial-graph-workspace { display:grid; grid-template-columns:minmax(0,1fr) 320px; min-height:620px; border:1px solid var(--color-border); border-radius:0 0 10px 10px; overflow:hidden; background:var(--color-surface); }
-.adversarial-graph-canvas { position:relative; min-width:0; min-height:620px; background:var(--color-surface-soft); }
-.adversarial-flow__node { width:200px; min-height:70px; border:1px solid var(--color-border); border-radius:10px; background:var(--color-surface); color:var(--color-text); font-weight:600; box-shadow:0 3px 14px rgb(20 30 40 / 7%); }
-.adversarial-flow__node--finding { border-left:4px solid var(--color-warning-text); }
-.adversarial-flow__node--high { border-left-color:var(--color-danger-progress); }
-.adversarial-flow__node--low { border-left-color:var(--color-success-text); }
-.adversarial-flow__node--analyst { border-radius:24px; }
-.adversarial-flow__node--selected { box-shadow:0 0 0 2px var(--color-primary),0 8px 24px rgb(20 30 40 / 14%); }
-.adversarial-flow__node--dimmed { opacity:.42; }
-.adversarial-flow-card { display:grid; gap:9px; padding:11px 13px; }
-.adversarial-flow-card > div { display:flex; justify-content:space-between; align-items:center; color:var(--color-muted); font-size:10px; letter-spacing:.05em; }
-.adversarial-flow-card__label { font-size:13px; line-height:1.35; }
-.adversarial-flow-severity { padding:3px 7px; border-radius:99px; background:var(--color-warning-surface); color:var(--color-warning-text); font-size:10px; }
-.adversarial-flow-severity--high { background:var(--color-danger-surface); color:var(--color-danger-text); }
-.adversarial-flow-severity--low { background:var(--color-success-surface); color:var(--color-success-text); }
-.adversarial-flow__node--evidence { font-weight:400; font-size:12px; }
-.adversarial-graph-inspector { padding:20px; border-left:1px solid var(--color-border); overflow:auto; }
-.adversarial-graph-inspector h2 { margin:4px 0 16px; font-size:20px; line-height:1.3; overflow-wrap:anywhere; }
-.adversarial-inspector-kicker { color:var(--color-muted); font-size:var(--font-size-meta); text-transform:uppercase; letter-spacing:.06em; }
-.adversarial-graph-inspector section { padding:14px 0; border-top:1px solid var(--color-border-soft); }
-.adversarial-graph-inspector h3 { margin:0 0 6px; font-size:13px; }
-.adversarial-graph-inspector p,.adversarial-graph-inspector blockquote { margin:0; color:var(--color-text-secondary); font-size:14px; overflow-wrap:anywhere; }
-.adversarial-graph-inspector blockquote { padding:10px 12px; border-left:3px solid var(--color-success-text); background:var(--color-success-surface); }
-.adversarial-graph-inspector small { display:block; margin-top:7px; color:var(--color-muted); }
-.adversarial-provenance-link { color:var(--color-text); font-size:14px; font-weight:600; text-decoration:underline; text-underline-offset:3px; }
-.adversarial-severity { font-weight:600; }
-.adversarial-severity--high { color:var(--color-danger-text)!important; }
-.adversarial-severity--low { color:var(--color-success-text)!important; }
+.adversarial-run-state--failed { background:var(--color-danger-surface); color:var(--color-danger-text); }
+.adversarial-graph-workspace { display:grid; grid-template-columns:minmax(0,1fr) 330px; height:clamp(680px,82vh,900px); border:1px solid var(--color-border); border-radius:0 0 10px 10px; overflow:hidden; background:var(--color-surface); }
+.adversarial-graph-loading { display:grid; gap:13px; padding:24px; border:1px solid var(--color-border); border-radius:10px; background:var(--color-surface); }
+.adversarial-graph-loading__cards { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:12px; margin-top:10px; }
+.adversarial-graph-loading__cards > div { display:grid; gap:12px; min-height:110px; padding:16px; border:1px solid var(--color-border); border-radius:10px; background:var(--color-surface-soft); }
+.adversarial-graph-workspace--loading .adversarial-graph-inspector { display:grid; align-content:start; gap:15px; }
+.adversarial-graph-loading__canvas { position:absolute; inset:0; display:flex; align-items:center; justify-content:center; gap:24px; }
+.adversarial-graph-loading__canvas > .skeleton { min-width:8rem; min-height:4rem; border-radius:10px; }
+.adversarial-graph-loading__spoke { width:min(14vw,150px); height:2px; background:var(--color-border); }
+.adversarial-graph-canvas { position:relative; min-width:0; min-height:0; background:radial-gradient(ellipse at center, var(--color-surface-soft), var(--color-background) 72%); }
+.adversarial-graph-canvas .react-flow__node-graphNode { width:210px; }
+.adversarial-graph-canvas .react-flow__edge { cursor:pointer; }
+.adversarial-graph-canvas .react-flow__edge-path { transition:stroke-width 140ms ease, opacity 140ms ease; }
+.adversarial-graph-canvas .react-flow__edge-text { paint-order:stroke; stroke:var(--color-surface); stroke-width:3px; stroke-linejoin:round; font-family:var(--font-body); font-size:12px; font-weight:var(--font-weight-semibold); }
+.adversarial-graph-canvas .react-flow__controls { overflow:hidden; border:1px solid var(--color-border); border-radius:8px; box-shadow:none; }
+.adversarial-graph-canvas .react-flow__controls-button { border-bottom:1px solid var(--color-border); background:var(--color-surface); fill:var(--color-text-secondary); }
+.adversarial-node { position:relative; display:grid; gap:7px; min-height:86px; padding:11px 13px; border:1px solid var(--color-border); border-left:3px solid #8790a0; border-radius:9px; background:var(--color-surface); color:var(--color-text); box-shadow:0 2px 8px rgb(20 30 40 / 8%); }
+.adversarial-node--run { border:1px solid var(--color-primary); border-left-width:4px; background:var(--color-surface); box-shadow:0 8px 26px rgb(20 30 40 / 14%),0 0 0 5px color-mix(in srgb,var(--color-primary) 10%,transparent); }
+.adversarial-node--requirement { border-left-color:#6870d4; }
+.adversarial-node--analyst { border-left-color:#8b78b7; border-radius:20px; }
+.adversarial-node--finding { border-left-color:var(--color-warning-text); }
+.adversarial-node--evidence { border-left-color:#548d79; }
+.adversarial-node--mitigation { border-left-color:#d29d4b; }
+.adversarial-node--decision,.adversarial-node--reviewer { border-left-color:#6c8497; }
+.adversarial-node--human_response { border-left-color:#548d79; background:var(--color-success-surface); }
+.adversarial-node--brief_patch,.adversarial-node--brief_version { border-left-color:var(--color-primary); }
+.adversarial-node--high { border-left-color:var(--color-danger-text); }
+.adversarial-node--low { border-left-color:var(--color-success-text); }
+.adversarial-node--accepted,.adversarial-node--addressed { border-left-color:var(--color-success-text); }
+.adversarial-node--rejected,.adversarial-node--failed { border-left-color:var(--color-danger-text); }
+.adversarial-node--pending,.adversarial-node--running { border-left-color:var(--color-warning-text); }
+.adversarial-node__heading { display:flex; align-items:center; justify-content:space-between; gap:8px; color:var(--color-muted); font-size:var(--font-size-meta); font-weight:var(--font-weight-semibold); letter-spacing:.06em; line-height:1.3; text-transform:uppercase; }
+.adversarial-node__badge { padding:3px 7px; border-radius:99px; background:var(--color-surface-muted); color:var(--color-text-secondary); font-size:var(--font-size-meta); font-weight:var(--font-weight-medium); line-height:1.3; letter-spacing:0; }
+.adversarial-node--accepted .adversarial-node__badge,.adversarial-node--addressed .adversarial-node__badge { background:var(--color-success-surface); color:var(--color-success-text); }
+.adversarial-node--rejected .adversarial-node__badge,.adversarial-node--failed .adversarial-node__badge { background:var(--color-danger-surface); color:var(--color-danger-text); }
+.adversarial-node--pending .adversarial-node__badge,.adversarial-node--running .adversarial-node__badge { background:var(--color-warning-surface); color:var(--color-warning-text); }
+.adversarial-node__label { display:-webkit-box; overflow:hidden; font-size:var(--font-size-label); line-height:1.35; overflow-wrap:anywhere; -webkit-box-orient:vertical; -webkit-line-clamp:2; }
+.adversarial-node__excerpt { display:-webkit-box; overflow:hidden; color:var(--color-text-secondary); font-size:var(--font-size-meta); line-height:1.45; overflow-wrap:anywhere; -webkit-box-orient:vertical; -webkit-line-clamp:2; }
+.adversarial-node .react-flow__handle { width:7px; height:7px; border:1px solid var(--color-surface); background:var(--color-muted); opacity:0; }
+.adversarial-flow__node--selected .adversarial-node { box-shadow:0 0 0 2px var(--color-primary),0 8px 24px rgb(20 30 40 / 14%); }
+.adversarial-flow__node--dimmed { opacity:.38; }
+.adversarial-graph-inspector { min-width:0; padding:20px 18px; border-left:1px solid var(--color-border); background:var(--color-surface); overflow:auto; }
+.adversarial-inspector-heading { padding-bottom:15px; border-bottom:1px solid var(--color-border); }
+.adversarial-inspector-heading>span { color:var(--color-primary); font-size:var(--font-size-meta); font-weight:650; text-transform:uppercase; letter-spacing:.06em; }
+.adversarial-inspector-heading h2 { margin:7px 0 0; font-size:var(--font-size-section); line-height:1.2; letter-spacing:-.01em; overflow-wrap:anywhere; }
+.adversarial-inspector-field { margin-top:16px; }
+.adversarial-inspector-field>span,.adversarial-graph-inspector h3 { color:var(--color-muted); font-size:var(--font-size-meta); font-weight:650; }
+.adversarial-inspector-field p { margin:6px 0 0; color:var(--color-text); font-size:var(--font-size-body); line-height:1.55; overflow-wrap:anywhere; white-space:pre-wrap; }
+.adversarial-graph-inspector section { margin-top:16px; padding-top:14px; border-top:1px solid var(--color-border); }
+.adversarial-graph-inspector h3 { margin:0 0 8px; }
+.adversarial-graph-inspector pre { max-height:260px; margin:0; padding:10px; overflow:auto; border:1px solid var(--color-border); border-radius:7px; background:var(--color-background); color:var(--color-text-secondary); font-family:ui-monospace,SFMono-Regular,Consolas,monospace; font-size:12px; white-space:pre-wrap; overflow-wrap:anywhere; }
+.adversarial-inspector-quote { display:block; margin:12px 0 0; padding:10px 12px; border-left:3px solid #548d79; border-radius:0 6px 6px 0; background:var(--color-success-surface); color:var(--color-text-secondary); font-size:var(--font-size-body); line-height:1.55; white-space:pre-wrap; overflow-wrap:anywhere; }
+.adversarial-review-state { display:inline-flex; margin-top:12px; padding:5px 8px; border-radius:99px; background:var(--color-surface-muted); color:var(--color-text-secondary); font-size:var(--font-size-meta); font-weight:var(--font-weight-semibold); line-height:1.3; }
+.adversarial-review-state--accepted,.adversarial-review-state--addressed { background:var(--color-success-surface); color:var(--color-success-text); }
+.adversarial-review-state--rejected { background:var(--color-danger-surface); color:var(--color-danger-text); }
+.adversarial-review-state--pending { background:var(--color-warning-surface); color:var(--color-warning-text); }
+.adversarial-inspector-links ul { display:grid; gap:8px; margin:0; padding:0; list-style:none; }
+.adversarial-inspector-links li { display:grid; gap:4px; padding:9px 10px; border:1px solid var(--color-border); border-radius:7px; }
+.adversarial-inspector-links button,.adversarial-inspector-actions button { width:fit-content; padding:0; border:0; background:transparent; color:var(--color-text); font:inherit; font-size:var(--font-size-meta); font-weight:var(--font-weight-semibold); text-align:left; text-transform:capitalize; cursor:pointer; }
+.adversarial-inspector-links button:hover,.adversarial-inspector-actions button:hover { color:var(--color-primary); }
+.adversarial-inspector-links span { color:var(--color-muted); font-size:var(--font-size-meta); line-height:1.5; }
+.adversarial-inspector-actions { display:flex; flex-wrap:wrap; gap:12px; margin-top:14px; }
+.adversarial-inspector-actions button { padding:7px 9px; border:1px solid var(--color-border); border-radius:6px; background:var(--color-surface); }
+.adversarial-provenance-link { display:inline-block; margin-top:14px; color:var(--color-primary); font-size:13px; font-weight:650; text-decoration:underline; text-underline-offset:3px; }
 .adversarial-graph-inspector-empty,.adversarial-graph-empty { display:grid; place-content:center; justify-items:center; gap:10px; min-height:360px; color:var(--color-muted); text-align:center; }
-.adversarial-graph-empty h2,.adversarial-graph-empty p { margin:0; }
+.adversarial-graph-inspector-empty p,.adversarial-graph-empty h2,.adversarial-graph-empty p { margin:0; }
 .adversarial-graph-empty p { max-width:480px; }
-.adversarial-graph-empty-hint { padding:30px; color:var(--color-muted); }
+.adversarial-graph-empty-hint { position:absolute; z-index:5; bottom:22px; left:50%; width:min(440px,calc(100% - 36px)); margin:0; padding:10px 14px; transform:translateX(-50%); border:1px solid var(--color-border); border-radius:9px; background:var(--color-surface); color:var(--color-muted); font-size:var(--font-size-meta); line-height:1.45; text-align:center; box-shadow:0 3px 12px rgb(20 30 40 / 8%); pointer-events:none; }
+.adversarial-inspector-history { display:grid; gap:9px; }
+.adversarial-inspector-history h3 { margin-bottom:0; }
+.adversarial-decision-detail { display:grid; gap:6px; padding:10px; border:1px solid var(--color-border); border-radius:8px; background:var(--color-background); }
+.adversarial-decision-detail .adversarial-inspector-field { margin-top:5px; }
+.adversarial-decision-detail pre { max-height:220px; margin:4px 0 0; padding:9px; overflow:auto; border:1px solid var(--color-border); border-radius:6px; background:var(--color-surface); color:var(--color-text-secondary); font-family:ui-monospace,SFMono-Regular,Consolas,monospace; font-size:12px; white-space:pre-wrap; overflow-wrap:anywhere; }
 .adversarial-graph-error { display:flex; gap:8px; align-items:center; margin:12px 0; padding:12px; border:1px solid var(--color-danger-border); border-radius:8px; color:var(--color-danger-text); background:var(--color-danger-surface); }
-@media (max-width:900px) { .adversarial-graph-workspace { grid-template-columns:1fr; } .adversarial-graph-inspector { border-left:0; border-top:1px solid var(--color-border); } .adversarial-graph-canvas { min-height:520px; } }
-@media (max-width:620px) { .adversarial-graph-header { display:grid; align-items:start; } .adversarial-graph-header select,.adversarial-graph-toolbar select { width:100%; min-width:0; } .adversarial-graph-toolbar { display:grid; grid-template-columns:1fr 1fr; } .adversarial-graph-toolbar label:first-child { grid-column:1/-1; } .adversarial-run-state { margin-left:0; } }
-:root[data-theme="dark"] .adversarial-graph-workspace,:root[data-theme="dark"] .adversarial-graph-toolbar { background:var(--color-surface); }
+:root[data-theme="dark"] .adversarial-graph-page :is(.adversarial-graph-toolbar,.adversarial-graph-workspace,.adversarial-graph-inspector,.adversarial-node,.adversarial-inspector-links li,.adversarial-inspector-actions button) { border-color:var(--color-border); background-color:var(--color-surface); color:var(--color-text); }
+:root[data-theme="dark"] .adversarial-graph-page .adversarial-graph-canvas { background-color:var(--color-background); }
+:root[data-theme="dark"] .adversarial-graph-page { --adversarial-edge-pending:#f1f3f5; }
+:root[data-theme="dark"] .adversarial-graph-page :is(.adversarial-node--human_response,.adversarial-inspector-quote) { background:var(--color-success-surface); }
+:root[data-theme="dark"] .adversarial-graph-page .adversarial-node--accepted .adversarial-node__badge,:root[data-theme="dark"] .adversarial-graph-page .adversarial-node--addressed .adversarial-node__badge { background:var(--color-success-surface); color:var(--color-success-text); }
+:root[data-theme="dark"] .adversarial-graph-page .adversarial-node--rejected .adversarial-node__badge,:root[data-theme="dark"] .adversarial-graph-page .adversarial-node--failed .adversarial-node__badge { background:var(--color-danger-surface); color:var(--color-danger-text); }
+:root[data-theme="dark"] .adversarial-graph-page .adversarial-node--pending .adversarial-node__badge,:root[data-theme="dark"] .adversarial-graph-page .adversarial-node--running .adversarial-node__badge { background:var(--color-warning-surface); color:var(--color-warning-text); }
+@media (max-width:900px) { .adversarial-graph-workspace { grid-template-columns:1fr; height:auto; } .adversarial-graph-inspector { border-left:0; border-top:1px solid var(--color-border); } .adversarial-graph-canvas { height:clamp(600px,76vh,820px); } }
+@media (max-width:620px) { .adversarial-graph-header { display:grid; align-items:start; } .adversarial-graph-header select,.adversarial-graph-toolbar select { width:100%; min-width:0; } .adversarial-graph-toolbar { display:grid; grid-template-columns:1fr 1fr; } .adversarial-graph-toolbar label:first-child { grid-column:1/-1; } .adversarial-run-state { margin-left:0; } .adversarial-graph-loading__cards { grid-template-columns:1fr; } }

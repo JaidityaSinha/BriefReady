@@ -1,9 +1,8 @@
-
 import json
 import re
 from typing import Any, Dict
 from models.analysis_schema import AdversarialBriefResponse
-from services.groq_service import client, MODEL_NAME
+from services.groq_service import client, MODEL_NAME, MAX_COMPLETION_TOKENS
 
 ANALYSTS = [
     "EDGE_CASE",

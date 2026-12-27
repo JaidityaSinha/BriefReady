@@ -26,7 +26,9 @@ import { Link, NavLink, Outlet, useNavigate, useSearchParams } from "react-route
 import { useAuth } from "../../contexts/useAuth";
 import { getProjects, getTeamMembers } from "../../services/projectApi";
 import type { ProjectSummary, TeamMember } from "../../types/api";
+import AnimalAvatar from "../ui/AnimalAvatar";
 import Magnetic from "../ui/Magnetic";
+import Skeleton from "../ui/Skeleton";
 import "./AppLayout.css";
 
 const intelligence = [
@@ -65,11 +67,16 @@ function AppLayout() {
         document.documentElement.dataset.theme === "dark" ? "dark" : "light",
     );
     const [projects, setProjects] = useState<ProjectSummary[]>([]);
-    const [members, setMembers] = useState<TeamMember[]>([]);
+    const [teamSnapshot, setTeamSnapshot] = useState<{
+        projectId: string;
+        members: TeamMember[];
+    } | null>(null);
     const [intelligenceOpen, setIntelligenceOpen] = useState(true);
     const [topIntelligenceOpen, setTopIntelligenceOpen] = useState(false);
     const projectParam = params.get("projectId") ?? "";
     const projectId = projectParam || projects[0]?.id || "";
+    const members = teamSnapshot?.projectId === projectId ? teamSnapshot.members : [];
+    const membersLoading = Boolean(projectId && teamSnapshot?.projectId !== projectId);
     const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
     const [compactNavExpanded, setCompactNavExpanded] = useState(true);
     const [flyingInitials, setFlyingInitials] = useState<NavigationFlight[]>([]);
@@ -108,7 +115,18 @@ function AppLayout() {
     }, [projectParam, setParams]);
 
     useEffect(() => {
-        if (projectId) getTeamMembers(projectId).then(setMembers).catch(() => setMembers([]));
+        if (!projectId) return;
+        let active = true;
+        getTeamMembers(projectId)
+            .then((items) => {
+                if (active) setTeamSnapshot({ projectId, members: items });
+            })
+            .catch(() => {
+                if (active) setTeamSnapshot({ projectId, members: [] });
+            });
+        return () => {
+            active = false;
+        };
     }, [projectId]);
 
     useEffect(() => {
@@ -492,9 +510,18 @@ function AppLayout() {
                             {projects.map((project) => <option key={project.id} value={project.id}>{project.name}</option>)}
                         </select>}
                         <button className="team-avatar-stack" type="button" title="Team & Access" aria-label="Team & Access" onClick={() => navigate(`/team?projectId=${projectId}`)}>
-                            {members.slice(0, 3).map((member) => <span className="team-avatar-stack__avatar" key={member.userId}>{(member.displayName || member.email).slice(0, 1).toUpperCase()}</span>)}
-                            {members.length > 3 && <span className="team-avatar-stack__more">+{members.length - 3}</span>}
-                            {members.length === 0 && <Users size={17} />}
+                            {membersLoading
+                                ? [0, 1, 2].map((item) => <Skeleton className="team-avatar-stack__skeleton" width={26} height={26} key={item} />)
+                                : members.slice(0, 3).map((member) => <AnimalAvatar
+                                    className="team-avatar-stack__avatar"
+                                    decorative
+                                    identity={member.userId}
+                                    name={member.displayName || member.email}
+                                    size="small"
+                                    key={member.userId}
+                                />)}
+                            {!membersLoading && members.length > 3 && <span className="team-avatar-stack__more">+{members.length - 3}</span>}
+                            {!membersLoading && members.length === 0 && <Users size={17} />}
                         </button>
                         <button
                             className="theme-toggle"

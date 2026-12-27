@@ -138,10 +138,13 @@ public class AdversarialRunStateService {
     public void finalizeRun(UUID runId) {
         AdversarialRun run = run(runId);
         List<AdversarialAnalystExecution> states = analysts.findByRunIdOrderByAnalystAsc(runId);
+        if (states.isEmpty() || states.stream().anyMatch(item ->
+                item.getStatus() == AdversarialAnalystStatus.PENDING
+                        || item.getStatus() == AdversarialAnalystStatus.RUNNING)) return;
         long success = states.stream().filter(item -> item.getStatus() == AdversarialAnalystStatus.COMPLETED).count();
         long failed = states.stream().filter(item -> item.getStatus() == AdversarialAnalystStatus.FAILED).count();
-        if (success + failed < 4) return;
-        run.setStatus(success == 4 ? AdversarialRunStatus.COMPLETED
+        if (success + failed != states.size()) return;
+        run.setStatus(success == states.size() ? AdversarialRunStatus.COMPLETED
                 : success > 0 ? AdversarialRunStatus.PARTIALLY_COMPLETED : AdversarialRunStatus.FAILED);
         run.setCompletedAt(LocalDateTime.now());
         run.setFailureMessage(failed == 0 ? null : "One or more analysts failed; retry is available for failed analysts.");

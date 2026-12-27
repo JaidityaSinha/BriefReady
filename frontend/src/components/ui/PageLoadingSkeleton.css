@@ -1,0 +1,131 @@
+.page-loading-skeleton {
+    display: grid;
+    gap: 22px;
+    width: min(1120px, calc(100% - 40px));
+    margin: 30px auto 64px;
+    color: var(--color-text);
+}
+
+.page-loading-skeleton--fullscreen {
+    width: min(720px, calc(100% - 40px));
+    min-height: 100vh;
+    margin: 0 auto;
+    align-content: center;
+}
+
+.page-loading-skeleton__header,
+.page-loading-skeleton__header > div,
+.page-loading-skeleton__body,
+.page-loading-skeleton__main,
+.page-loading-skeleton__side,
+.page-loading-skeleton__panel {
+    display: grid;
+    gap: 12px;
+}
+
+.page-loading-skeleton__header {
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+    gap: 28px;
+}
+
+.page-loading-skeleton__title {
+    min-height: 1.65rem;
+    margin: 3px 0;
+}
+
+.page-loading-skeleton__control {
+    border-radius: 9px;
+}
+
+.page-loading-skeleton__body {
+    grid-template-columns: minmax(0, 1.7fr) minmax(220px, 0.8fr);
+    align-items: start;
+    gap: 16px;
+}
+
+.page-loading-skeleton__metrics {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 12px;
+}
+
+.page-loading-skeleton__metric,
+.page-loading-skeleton__panel,
+.page-loading-skeleton__side {
+    padding: 18px;
+    border: 1px solid var(--color-border);
+    border-radius: 12px;
+    background: var(--color-surface);
+}
+
+.page-loading-skeleton__metric {
+    display: grid;
+    gap: 11px;
+}
+
+.page-loading-skeleton__panel {
+    margin-top: 14px;
+}
+
+.page-loading-skeleton__row {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding-top: 12px;
+    border-top: 1px solid var(--color-border);
+}
+
+.page-loading-skeleton__row > div {
+    display: grid;
+    flex: 1;
+    gap: 8px;
+}
+
+.page-loading-skeleton__row > .skeleton {
+    flex: none;
+    border-radius: 8px;
+}
+
+.page-loading-skeleton__side {
+    min-height: 190px;
+}
+
+.page-loading-skeleton__side .skeleton:nth-child(3) {
+    min-height: 4.75rem;
+    border-radius: 8px;
+}
+
+@media (max-width: 720px) {
+    .page-loading-skeleton__body {
+        grid-template-columns: 1fr;
+    }
+
+    .page-loading-skeleton__side {
+        display: none;
+    }
+}
+
+@media (max-width: 480px) {
+    .page-loading-skeleton {
+        width: calc(100% - 28px);
+        margin-top: 20px;
+    }
+
+    .page-loading-skeleton__header {
+        grid-template-columns: 1fr;
+    }
+
+    .page-loading-skeleton__control {
+        display: none;
+    }
+
+    .page-loading-skeleton__metrics {
+        gap: 7px;
+    }
+
+    .page-loading-skeleton__metric,
+    .page-loading-skeleton__panel {
+        padding: 12px;
+    }
+}

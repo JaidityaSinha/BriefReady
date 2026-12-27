@@ -1,4 +1,4 @@
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 from typing import List, Literal
 
 
@@ -78,3 +78,27 @@ class ScopeDriftChange(BaseModel):
 class ScopeDriftResponse(BaseModel):
     model_config = {"extra": "forbid"}
     changes: List[ScopeDriftChange]
+
+
+class AdversarialFinding(BaseModel):
+    model_config = {"extra": "forbid"}
+    tempId: str
+    analyst: Literal["EDGE_CASE", "SECURITY", "FAILURE", "FEASIBILITY"]
+    title: str
+    failureScenario: str
+    affectedRequirementIds: List[str]
+    evidence: List[str]
+    severity: Literal["LOW", "MEDIUM", "HIGH"]
+    likelihood: Literal["LOW", "MEDIUM", "HIGH"]
+    confidence: float = Field(ge=0.0, le=1.0)
+    priority: Literal["LOW", "MEDIUM", "HIGH", "CRITICAL"]
+    riskBasis: Literal["CONFIRMED", "CONDITIONAL", "UNSPECIFIED"]
+    assumptions: List[str]
+    openQuestions: List[str]
+    suggestedMitigation: str
+    status: Literal["OPEN"]
+
+
+class AdversarialBriefResponse(BaseModel):
+    model_config = {"extra": "forbid"}
+    findings: List[AdversarialFinding]

@@ -70,7 +70,7 @@ public class ScopeDriftService {
                         .approvedBrief(approvedBrief)
                         .newClientRequest(newClientRequest)
                         .build());
-        integrityService.validate(aiResponse, approvedIds);
+        integrityService.validate(aiResponse, approvedIds, newClientRequest);
 
         List<ScopeChangeResponseDTO> changes =
                 persistenceService.persistPendingChanges(

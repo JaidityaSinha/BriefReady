@@ -10,13 +10,32 @@ import org.springframework.stereotype.Service;
 import java.util.HashSet;
 import java.util.Set;
 import java.util.UUID;
+import java.util.regex.Pattern;
 
 @Service
 public class ScopeDriftIntegrityService {
 
+    private static final Pattern EXPLICIT_REMOVAL = Pattern.compile(
+            "\\b(remove|removed|delete|deleted|withdraw|withdrawn|drop|dropped|"
+                    + "discontinue|discontinued|eliminate|eliminated|retire|retired|"
+                    + "no longer need|no longer want|no longer support|stop supporting|"
+                    + "stop using|do not use|don't use)\\b",
+            Pattern.CASE_INSENSITIVE);
+    private static final Pattern REPLACEMENT = Pattern.compile(
+            "\\b(replace|replacing|replaced|instead of|rather than|switch(?:ing)? "
+                    + "(?:from )?|change .{1,80} to)\\b",
+            Pattern.CASE_INSENSITIVE);
+
     public void validate(
             ScopeDriftResponseDTO response,
             Set<UUID> approvedRequirementIds) {
+        validate(response, approvedRequirementIds, null);
+    }
+
+    public void validate(
+            ScopeDriftResponseDTO response,
+            Set<UUID> approvedRequirementIds,
+            String newClientRequest) {
 
         if (response == null || response.getChanges() == null) {
             throw new InvalidAiResponseException(
@@ -46,9 +65,30 @@ public class ScopeDriftIntegrityService {
                 throw invalidChange();
             }
 
-            if (changeType != ScopeChangeType.NEW
-                    && change.getAffectedRequirementIds().size() != 1) {
+            if (changeType == ScopeChangeType.NEW
+                    && !change.getAffectedRequirementIds().isEmpty()) {
                 throw invalidChange();
+            }
+            if (changeType != ScopeChangeType.NEW
+                    && change.getAffectedRequirementIds().isEmpty()) throw invalidChange();
+
+            String evidence = change.getEvidence().stream()
+                    .map(item -> item.getText() == null ? "" : item.getText())
+                    .collect(java.util.stream.Collectors.joining(" "));
+            boolean replacement = REPLACEMENT.matcher(evidence).find();
+            if (newClientRequest != null && change.getEvidence().stream()
+                    .anyMatch(item -> item.getText() == null || item.getText().isBlank()
+                            || !newClientRequest.contains(item.getText()))) {
+                throw invalidChange();
+            }
+            if (changeType == ScopeChangeType.REMOVED) {
+                if (replacement) {
+                    change.setChangeType(ScopeChangeType.MODIFIED.name());
+                } else if (!EXPLICIT_REMOVAL.matcher(evidence).find()) {
+                    throw invalidChange();
+                }
+            } else if (changeType == ScopeChangeType.CONFLICTING && replacement) {
+                change.setChangeType(ScopeChangeType.MODIFIED.name());
             }
 
             Set<UUID> seenRequirementIds = new HashSet<>();

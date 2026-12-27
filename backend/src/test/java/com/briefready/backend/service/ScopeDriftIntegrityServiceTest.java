@@ -43,6 +43,58 @@ class ScopeDriftIntegrityServiceTest {
                 () -> service.validate(response, Set.of()));
     }
 
+    @Test
+    void acceptsManyToManyRequirementMatches() {
+        UUID first = UUID.randomUUID();
+        UUID second = UUID.randomUUID();
+        ScopeDriftResponseDTO response = new ScopeDriftResponseDTO(List.of(
+                change("SD1", "MODIFIED", List.of(first.toString(), second.toString()))));
+
+        assertDoesNotThrow(() -> service.validate(response, Set.of(first, second)));
+    }
+
+    @Test
+    void removalRequiresExplicitWithdrawalEvidence() {
+        UUID requirementId = UUID.randomUUID();
+        ScopeDriftResponseDTO response = new ScopeDriftResponseDTO(List.of(
+                change("SD1", "REMOVED", List.of(requirementId.toString()))));
+
+        assertThrows(InvalidAiResponseException.class,
+                () -> service.validate(response, Set.of(requirementId), "This feature was not mentioned."));
+    }
+
+    @Test
+    void clearReplacementIsDeterministicallyClassifiedAsModified() {
+        UUID requirementId = UUID.randomUUID();
+        ScopeDriftChangeDTO replacement = change(
+                "SD1", "CONFLICTING", List.of(requirementId.toString()));
+        replacement.getEvidence().get(0).setText("Replace Razorpay with Stripe.");
+        ScopeDriftResponseDTO response = new ScopeDriftResponseDTO(List.of(replacement));
+
+        service.validate(response, Set.of(requirementId), "Replace Razorpay with Stripe.");
+
+        assertEquals("MODIFIED", replacement.getChangeType());
+    }
+
+    @Test
+    void explicitWithdrawalIsAcceptedAndReplacementCannotRemainRemoved() {
+        UUID requirementId = UUID.randomUUID();
+        ScopeDriftChangeDTO removed = change(
+                "SD1", "REMOVED", List.of(requirementId.toString()));
+        removed.getEvidence().get(0).setText("Remove the old payment integration.");
+        ScopeDriftResponseDTO response = new ScopeDriftResponseDTO(List.of(removed));
+
+        service.validate(response, Set.of(requirementId), "Remove the old payment integration.");
+        assertEquals("REMOVED", removed.getChangeType());
+
+        ScopeDriftChangeDTO replaced = change(
+                "SD2", "REMOVED", List.of(requirementId.toString()));
+        replaced.getEvidence().get(0).setText("Replace Razorpay with Stripe.");
+        service.validate(new ScopeDriftResponseDTO(List.of(replaced)), Set.of(requirementId),
+                "Replace Razorpay with Stripe.");
+        assertEquals("MODIFIED", replaced.getChangeType());
+    }
+
     private ScopeDriftChangeDTO change(
             String tempId, String type, List<String> requirementIds) {
         return ScopeDriftChangeDTO.builder()

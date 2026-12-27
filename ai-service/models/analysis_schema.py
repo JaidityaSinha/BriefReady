@@ -75,6 +75,18 @@ class ScopeDriftChange(BaseModel):
     evidence: List[Evidence]
 
 
+class ScopeDriftExtraction(BaseModel):
+    model_config = {"extra": "forbid"}
+    title: str
+    description: str
+    evidence: List[Evidence]
+
+
+class ScopeDriftExtractionResponse(BaseModel):
+    model_config = {"extra": "forbid"}
+    changes: List[ScopeDriftExtraction]
+
+
 class ScopeDriftResponse(BaseModel):
     model_config = {"extra": "forbid"}
     changes: List[ScopeDriftChange]

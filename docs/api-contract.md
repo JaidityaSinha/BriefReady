@@ -252,7 +252,8 @@ AI-generated relationships are suggestions, not approved decisions.
 }
 ```
 
-The `approvedBrief` object represents the current approved brief snapshot.
+The `approvedBrief` object represents the current accepted, active brief
+content. The original request is not used as the sole comparison baseline.
 
 ### Response
 
@@ -278,6 +279,16 @@ The `approvedBrief` object represents the current approved brief snapshot.
 - `MODIFIED`
 - `CONFLICTING`
 - `REMOVED`
+
+`MODIFIED` includes a clear replacement, refinement, split, or merge. `REMOVED`
+requires explicit withdrawal evidence; omission is not sufficient. `CONFLICTING`
+is reserved for incompatible requirements that coexist without a clear
+replacement relationship. Matching uses exact requirement identity when cited,
+semantic embedding retrieval, and AI classification over the retrieved
+candidates. A change may reference multiple accepted requirement IDs.
+The FastAPI service reads `SCOPE_DRIFT_EMBEDDING_MODEL` (default
+`BAAI/bge-small-en-v1.5`) and `SCOPE_DRIFT_CANDIDATE_LIMIT` (default `5`). The
+embedding model is downloaded on first use and cached in the container.
 
 ### Impact levels
 

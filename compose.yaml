@@ -44,6 +44,7 @@ services:
       DDL_AUTO: update
       SHOW_SQL: "false"
       AI_SERVICE_URL: http://ai-service:8001
+      JWT_SECRET: ${JWT_SECRET:?Set JWT_SECRET in .env (base64, 32 random bytes minimum)}
       FRONTEND_ORIGIN: http://localhost:3000
       PORT: 8080
     depends_on:
@@ -88,6 +89,9 @@ services:
 
         echo "Applying V2..."
         psql -v ON_ERROR_STOP=1 -f /migrations/V2__brief_version_semantic_components.sql
+
+        echo "Applying V3..."
+        psql -v ON_ERROR_STOP=1 -f /migrations/V3__authentication.sql
 
         echo "Database migrations completed successfully."
     networks:

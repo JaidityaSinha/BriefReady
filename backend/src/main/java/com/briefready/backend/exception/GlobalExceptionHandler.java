@@ -49,6 +49,17 @@ public class GlobalExceptionHandler {
                 ));
     }
 
+    @ExceptionHandler(InvalidCredentialsException.class)
+    public ResponseEntity<Map<String, String>> handleInvalidCredentials(
+            InvalidCredentialsException exception) {
+        return ResponseEntity
+                .status(HttpStatus.UNAUTHORIZED)
+                .body(Map.of(
+                        "error", "INVALID_CREDENTIALS",
+                        "message", exception.getMessage()
+                ));
+    }
+
     @ExceptionHandler(InvalidAiResponseException.class)
     public ResponseEntity<Map<String, String>> handleInvalidAiResponse(
             InvalidAiResponseException exception) {

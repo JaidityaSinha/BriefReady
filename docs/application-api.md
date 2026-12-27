@@ -2,6 +2,38 @@
 
 Spring Boot is the application API and source of truth. AI analysis output is validated before it is persisted. The FastAPI contract remains documented separately in `api-contract.md`.
 
+## Authentication
+
+| Method | Route | Behavior |
+|---|---|---|
+| POST | `/api/v1/auth/register` | Open registration; normalizes email, hashes the password with BCrypt, and returns a short-lived bearer token |
+| POST | `/api/v1/auth/login` | Verifies email and password and returns a new bearer token |
+| POST | `/api/v1/auth/logout` | Revokes the current token's persisted session; requires a bearer token |
+| GET | `/api/v1/auth/me` | Returns the current authenticated account; requires a bearer token |
+
+Registration body:
+
+```json
+{
+  "email": "person@example.com",
+  "password": "a-long-password-at-least-12-chars",
+  "displayName": "Person"
+}
+```
+
+Login body:
+
+```json
+{
+  "email": "person@example.com",
+  "password": "a-long-password-at-least-12-chars"
+}
+```
+
+Successful registration and login return `accessToken`, `tokenType`, `expiresAt`, and a user identity object. Send the token in `Authorization: Bearer <accessToken>`. Passwords must contain 12–128 characters and fit within BCrypt's 72-byte UTF-8 input limit. Tokens expire after 30 minutes by default (`JWT_TTL` accepts a Spring duration such as `PT30M`). Logout revokes the persisted session immediately. `JWT_SECRET` must be base64-encoded random bytes with at least 32 decoded bytes; generate one with `openssl rand -base64 32` and provide it through deployment secrets.
+
+At this milestone, authentication endpoints are available and the identity filter recognizes bearer tokens. Project API authorization is the next milestone; project-specific access is not enforced yet.
+
 ## Analysis
 
 `POST /api/v1/analysis`

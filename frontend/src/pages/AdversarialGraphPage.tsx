@@ -41,7 +41,7 @@ function AdversarialGraphPage() {
     }, [projectId, setParams]);
 
     useEffect(() => {
-        if (!projectId) { setRuns([]); setGraph(null); return; }
+        if (!projectId) return;
         let alive = true;
         const load = () => getAdversarialRuns(projectId).then((items) => {
             if (!alive) return;
@@ -54,7 +54,7 @@ function AdversarialGraphPage() {
     }, [projectId]);
 
     useEffect(() => {
-        if (!projectId || !runId) { setGraph(null); return; }
+        if (!projectId || !runId) return;
         let alive = true;
         getAdversarialGraph(projectId, runId).then((result) => { if (alive) setGraph(result); })
             .catch((reason: unknown) => { if (alive) setError(getApiErrorMessage(reason)); });

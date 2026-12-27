@@ -9,9 +9,9 @@
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
 
-  --color-primary: #5555b8;
-  --color-primary-dark: #44449a;
-  --color-primary-soft: #ededfb;
+  --color-primary: #111315;
+  --color-primary-dark: #000000;
+  --color-primary-soft: #eceeef;
   --color-background: #f5f6f7;
   --color-surface: #ffffff;
   --color-surface-soft: #f8f9fa;
@@ -21,7 +21,7 @@
   --color-text: #242a33;
   --color-text-secondary: #4f5864;
   --color-muted: #737d89;
-  --color-focus: #7777d8;
+  --color-focus: #4a535c;
   --color-on-primary: #ffffff;
   --color-danger-surface: #fff3f1;
   --color-danger-border: #efd0cb;
@@ -40,7 +40,7 @@
   --color-proposal-surface: #f5f3f8;
   --color-shadow: 23 32 51;
   --color-glow: #ececff;
-  --cursor-glow-color: rgb(85 85 184 / 14%);
+  --cursor-glow-color: rgb(77 132 103 / 12%);
   --font-heading: "Söhne Neue", "Söhne", "Arial", sans-serif;
   --font-body: "Proxima Nova", "Arial", sans-serif;
   --font-weight-regular: 400;
@@ -62,9 +62,9 @@
 
 :root[data-theme="dark"] {
   color-scheme: dark;
-  --color-primary: #a4a4ff;
-  --color-primary-dark: #b7b7ff;
-  --color-primary-soft: #292a40;
+  --color-primary: #ffffff;
+  --color-primary-dark: #e6e8ea;
+  --color-primary-soft: #292d31;
   --color-background: #111417;
   --color-surface: #191d21;
   --color-surface-soft: #1d2227;
@@ -74,8 +74,8 @@
   --color-text: #edf0f3;
   --color-text-secondary: #c1c8cf;
   --color-muted: #9aa4ae;
-  --color-focus: #b3b3ff;
-  --color-on-primary: #191927;
+  --color-focus: #d1d6da;
+  --color-on-primary: #171a1d;
   --color-danger-surface: #352220;
   --color-danger-border: #5b3733;
   --color-danger-text: #ffb5a9;
@@ -92,8 +92,8 @@
   --color-evidence-text: #c0d3c7;
   --color-proposal-surface: #292432;
   --color-shadow: 0 0 0;
-  --color-glow: #202034;
-  --cursor-glow-color: rgb(164 164 255 / 17%);
+  --color-glow: #202522;
+  --cursor-glow-color: rgb(115 167 133 / 13%);
 }
 
 * {

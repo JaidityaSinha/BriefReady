@@ -722,8 +722,11 @@ function ProvenanceGraphPage() {
 
     useEffect(() => {
         if (!targetRequirementId) return;
-        const requirement = treeGraph.nodes.find((node) => node.type === "REQUIREMENT" && node.id === targetRequirementId);
-        if (requirement) setSelectedNodeId(requirement.id);
+        const frame = window.requestAnimationFrame(() => {
+            const requirement = treeGraph.nodes.find((node) => node.type === "REQUIREMENT" && node.id === targetRequirementId);
+            if (requirement) setSelectedNodeId(requirement.id);
+        });
+        return () => window.cancelAnimationFrame(frame);
     }, [targetRequirementId, treeGraph]);
 
     useEffect(() => {

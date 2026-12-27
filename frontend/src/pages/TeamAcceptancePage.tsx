@@ -8,14 +8,11 @@ function TeamAcceptancePage({ kind }: { kind: "invite" | "ownership" }) {
     const [message, setMessage] = useState("Accepting your invitation…");
     const [error, setError] = useState("");
     const acceptedRequest = useRef(false);
+    const token = params.get("token");
 
     useEffect(() => {
-        const token = params.get("token");
         if (acceptedRequest.current) return;
-        if (!token) {
-            setError("This link does not contain an invitation token.");
-            return;
-        }
+        if (!token) return;
         acceptedRequest.current = true;
         acceptTeamToken(kind, token)
             .then((result) => {
@@ -25,9 +22,9 @@ function TeamAcceptancePage({ kind }: { kind: "invite" | "ownership" }) {
                 }
             })
             .catch((reason: unknown) => setError(getApiErrorMessage(reason, "This invitation could not be accepted.")));
-    }, [kind, navigate, params]);
+    }, [kind, navigate, token]);
 
-    return <main className="acceptance-page"><h1>{kind === "invite" ? "Project invitation" : "Ownership transfer"}</h1>{error ? <p role="alert">{error}</p> : <p role="status">{message}</p>}<Link to="/">Return to BriefReady</Link></main>;
+    return <main className="acceptance-page"><h1>{kind === "invite" ? "Project invitation" : "Ownership transfer"}</h1>{error ? <p role="alert">{error}</p> : !token ? <p role="alert">This link does not contain an invitation token.</p> : <p role="status">{message}</p>}<Link to="/">Return to BriefReady</Link></main>;
 }
 
 export default TeamAcceptancePage;

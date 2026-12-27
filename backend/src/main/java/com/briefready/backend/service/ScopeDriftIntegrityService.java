@@ -51,6 +51,10 @@ public class ScopeDriftIntegrityService {
                     || change.getTitle().length() > 200
                     || blank(change.getDescription())
                     || blank(change.getReason())
+                    || change.getConfidence() == null
+                    || !Double.isFinite(change.getConfidence())
+                    || change.getConfidence() < 0.0
+                    || change.getConfidence() > 1.0
                     || change.getAffectedRequirementIds() == null
                     || change.getEvidence() == null
                     || change.getEvidence().isEmpty()) {
@@ -70,6 +74,7 @@ public class ScopeDriftIntegrityService {
                 throw invalidChange();
             }
             if (changeType != ScopeChangeType.NEW
+                    && changeType != ScopeChangeType.NEEDS_CLARIFICATION
                     && change.getAffectedRequirementIds().isEmpty()) throw invalidChange();
 
             String evidence = change.getEvidence().stream()

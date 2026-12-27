@@ -86,6 +86,8 @@ def _classification_prompt(approved_brief, extracted_changes, candidates_by_temp
       removal.
     - CONFLICTING: incompatible requirements coexist and the client gives no
       clear replacement relationship.
+    - NEEDS_CLARIFICATION: the wording or match is not reliable enough to
+      determine one of the other classifications.
 
     Prefer one-to-one matches when unambiguous. Select multiple candidate IDs
     when one incoming change materially affects several accepted requirements.
@@ -97,7 +99,10 @@ def _classification_prompt(approved_brief, extracted_changes, candidates_by_temp
 
     Return one classified change for each extracted tempId, preserving its
     title, description, and exact evidence. Explain the relationship and why
-    that classification fits. Assign impact LOW, MEDIUM, or HIGH. Return an
+    that classification fits. Assign impact LOW, MEDIUM, or HIGH. Set confidence
+    from 0.0 to 1.0 to represent how strongly the supplied context supports the
+    classification; it is not failure or change probability. Use
+    NEEDS_CLARIFICATION when reliable classification is not possible. Return an
     empty changes array if extraction was empty. Do not approve or reject any
     change.
     """

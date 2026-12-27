@@ -67,11 +67,12 @@ class ScopeDriftChange(BaseModel):
     model_config = {"extra": "forbid"}
     tempId: str
     title: str
-    changeType: Literal["NEW", "MODIFIED", "CONFLICTING", "REMOVED"]
+    changeType: Literal["NEW", "MODIFIED", "CONFLICTING", "REMOVED", "NEEDS_CLARIFICATION"]
     description: str
     affectedRequirementIds: List[str]
     impact: Literal["LOW", "MEDIUM", "HIGH"]
     reason: str
+    confidence: float = Field(ge=0.0, le=1.0)
     evidence: List[Evidence]
 
 

@@ -48,6 +48,7 @@ services:
       AI_SERVICE_URL: http://ai-service:8001
       JWT_SECRET: ${JWT_SECRET:?Set JWT_SECRET in .env (base64, 32 random bytes minimum)}
       LEGACY_PROJECT_OWNER_EMAIL: ${LEGACY_PROJECT_OWNER_EMAIL:-}
+      SCOPE_DRIFT_CLARIFICATION_THRESHOLD: ${SCOPE_DRIFT_CLARIFICATION_THRESHOLD:-}
       FRONTEND_ORIGIN: http://localhost:3000
       PORT: 8080
     depends_on:
@@ -99,6 +100,8 @@ services:
         echo "Applying V4..."
         psql -v ON_ERROR_STOP=1 -f /migrations/V4__project_memberships.sql
         psql -v ON_ERROR_STOP=1 -f /migrations/V5__project_team_lifecycle.sql
+        psql -v ON_ERROR_STOP=1 -f /migrations/V6__scope_drift_classification_review.sql
+        psql -v ON_ERROR_STOP=1 -f /migrations/V7__adversarial_runs.sql
 
         echo "Database migrations completed successfully."
     networks:

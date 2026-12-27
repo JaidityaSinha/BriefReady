@@ -36,6 +36,13 @@ public class ScopeChange {
     @Column(nullable = false, length = 30)
     private ScopeChangeType changeType;
 
+    @Enumerated(EnumType.STRING)
+    @Column(length = 30)
+    private ScopeChangeType aiSuggestedType;
+
+    @Column
+    private Double aiConfidence;
+
     @Column(nullable = false, length = 200)
     private String title;
 
@@ -44,6 +51,9 @@ public class ScopeChange {
 
     @Column(nullable = false, columnDefinition = "TEXT")
     private String affectedRequirementIds;
+
+    @Column(columnDefinition = "TEXT")
+    private String aiAffectedRequirementIds;
 
     @Enumerated(EnumType.STRING)
     @Column(nullable = false, length = 20)
@@ -79,6 +89,12 @@ public class ScopeChange {
     private LocalDateTime reviewedAt;
 
     private LocalDateTime removalReviewedAt;
+
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "classification_resolved_by_user_id")
+    private UserAccount classificationResolvedBy;
+
+    private LocalDateTime classificationResolvedAt;
 
     @PrePersist
     protected void onCreate() {

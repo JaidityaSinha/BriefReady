@@ -10,6 +10,7 @@ import com.briefready.backend.exception.InvalidAiResponseException;
 import com.briefready.backend.exception.ResourceConflictException;
 import com.briefready.backend.exception.ResourceNotFoundException;
 import com.briefready.backend.repository.*;
+import com.briefready.backend.security.AuthenticatedUser;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import tools.jackson.core.JacksonException;
@@ -17,10 +18,7 @@ import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 
 import java.time.LocalDateTime;
-import java.util.ArrayList;
-import java.util.List;
-import java.util.Map;
-import java.util.UUID;
+import java.util.*;
 import java.util.stream.Collectors;
 
 @Service
@@ -34,6 +32,7 @@ public class ScopeChangePersistenceService {
     private final BriefVersioningService briefVersioningService;
     private final EvidenceValidationService evidenceValidationService;
     private final ObjectMapper objectMapper;
+    private final UserAccountRepository userRepository;
 
     public ScopeChangePersistenceService(
             ProjectRepository projectRepository,
@@ -43,7 +42,8 @@ public class ScopeChangePersistenceService {
             RequirementRelationRepository relationRepository,
             BriefVersioningService briefVersioningService,
             EvidenceValidationService evidenceValidationService,
-            ObjectMapper objectMapper) {
+            ObjectMapper objectMapper,
+            UserAccountRepository userRepository) {
 
         this.projectRepository = projectRepository;
         this.scopeChangeRepository = scopeChangeRepository;
@@ -53,6 +53,7 @@ public class ScopeChangePersistenceService {
         this.briefVersioningService = briefVersioningService;
         this.evidenceValidationService = evidenceValidationService;
         this.objectMapper = objectMapper;
+        this.userRepository = userRepository;
     }
 
     @Transactional
@@ -96,6 +97,8 @@ public class ScopeChangePersistenceService {
 
             ScopeChangeType changeType =
                     ScopeChangeType.valueOf(aiChange.getChangeType());
+            ScopeChangeType aiSuggestedType = aiChange.getAiSuggestedType() == null
+                    ? changeType : ScopeChangeType.valueOf(aiChange.getAiSuggestedType());
 
             String proposedText =
                     changeType == ScopeChangeType.REMOVED
@@ -107,11 +110,14 @@ public class ScopeChangePersistenceService {
                     ScopeChange.builder()
                             .project(project)
                             .changeType(changeType)
+                            .aiSuggestedType(aiSuggestedType)
+                            .aiConfidence(aiChange.getConfidence())
                             .title(aiChange.getTitle())
                             .description(aiChange.getDescription())
                             .affectedRequirementIds(
                                     serializeAffectedIds(affectedIds)
                             )
+                            .aiAffectedRequirementIds(serializeAffectedIds(affectedIds))
                             .impact(
                                     ScopeImpact.valueOf(aiChange.getImpact())
                             )
@@ -193,6 +199,12 @@ public class ScopeChangePersistenceService {
 
         if (change.getReviewStatus() == ScopeChangeReviewStatus.ACCEPTED) {
             return toResponse(change);
+        }
+
+        if (change.getChangeType() == ScopeChangeType.NEEDS_CLARIFICATION) {
+            throw new ResourceConflictException(
+                    "Resolve the scope classification before accepting this proposal"
+            );
         }
 
         if (change.getReviewStatus() != ScopeChangeReviewStatus.PENDING) {
@@ -324,6 +336,69 @@ public class ScopeChangePersistenceService {
         );
 
         return toResponse(change);
+    }
+
+    @Transactional
+    public ScopeChangeResponseDTO resolveClassification(
+            UUID projectId,
+            UUID changeId,
+            ScopeChangeType chosenType,
+            List<UUID> chosenRequirementIds,
+            AuthenticatedUser actor) {
+
+        lockProject(projectId);
+        ScopeChange change = requireChangeForUpdate(projectId, changeId);
+        if (change.getReviewStatus() != ScopeChangeReviewStatus.PENDING
+                || change.getChangeType() != ScopeChangeType.NEEDS_CLARIFICATION) {
+            throw new ResourceConflictException(
+                    "Only a pending clarification proposal can be resolved"
+            );
+        }
+        if (chosenType == null || chosenType == ScopeChangeType.NEEDS_CLARIFICATION) {
+            throw new ResourceConflictException("Choose a resolved classification.");
+        }
+        List<UUID> ids = chosenRequirementIds == null ? List.of() : chosenRequirementIds;
+        if ((chosenType == ScopeChangeType.NEW && !ids.isEmpty())
+                || (chosenType != ScopeChangeType.NEW && ids.isEmpty())
+                || new HashSet<>(ids).size() != ids.size()) {
+            throw new ResourceConflictException(
+                    "The selected requirement IDs do not fit the chosen classification"
+            );
+        }
+        for (UUID id : ids) {
+            Requirement requirement = requirementRepository
+                    .findByIdAndProjectIdForUpdate(id, projectId)
+                    .orElseThrow(() -> new ResourceNotFoundException(
+                            "Selected requirement " + id + " was not found"
+                    ));
+            if (!requirement.isActive()
+                    || (requirement.getApprovalStatus() != ApprovalStatus.APPROVED
+                    && requirement.getApprovedTitle() == null)) {
+                throw new ResourceConflictException(
+                        "Selected requirements must be active in the accepted brief"
+                );
+            }
+        }
+        if (chosenType == ScopeChangeType.REMOVED && !hasExplicitRemovalEvidence(change)) {
+            throw new ResourceConflictException(
+                    "A removal classification needs explicit withdrawal evidence"
+            );
+        }
+        change.setChangeType(chosenType);
+        change.setAffectedRequirementIds(serializeAffectedIds(ids));
+        change.setClassificationResolvedBy(userRepository.findById(actor.id())
+                .orElseThrow(() -> new ResourceNotFoundException("User was not found")));
+        change.setClassificationResolvedAt(LocalDateTime.now());
+        scopeChangeRepository.save(change);
+        return toResponse(change);
+    }
+
+    private boolean hasExplicitRemovalEvidence(ScopeChange change) {
+        return evidenceRepository.findByScopeChangeId(change.getId()).stream()
+                .map(Evidence::getSourceText)
+                .filter(Objects::nonNull)
+                .map(text -> text.toLowerCase(Locale.ROOT))
+                .anyMatch(text -> text.matches("(?s).*(remove|delete|withdraw|drop|discontinue|eliminate|retire|no longer need|no longer want|no longer support|stop supporting|stop using|do not use|don't use).*"));
     }
 
     @Transactional
@@ -576,11 +651,16 @@ public class ScopeChangePersistenceService {
                 .id(change.getId())
                 .projectId(change.getProject().getId())
                 .changeType(change.getChangeType())
+                .aiSuggestedType(change.getAiSuggestedType())
+                .aiConfidence(change.getAiConfidence())
                 .title(change.getTitle())
                 .description(change.getDescription())
                 .affectedRequirementIds(
                         readAffectedIds(change.getAffectedRequirementIds())
                 )
+                .aiAffectedRequirementIds(change.getAiAffectedRequirementIds() == null
+                        ? readAffectedIds(change.getAffectedRequirementIds())
+                        : readAffectedIds(change.getAiAffectedRequirementIds()))
                 .impact(change.getImpact())
                 .originalText(change.getOriginalText())
                 .proposedText(change.getProposedText())
@@ -600,6 +680,9 @@ public class ScopeChangePersistenceService {
                 .createdAt(change.getCreatedAt())
                 .reviewedAt(change.getReviewedAt())
                 .removalReviewedAt(change.getRemovalReviewedAt())
+                .classificationResolvedByUserId(change.getClassificationResolvedBy() == null
+                        ? null : change.getClassificationResolvedBy().getId())
+                .classificationResolvedAt(change.getClassificationResolvedAt())
                 .build();
     }
 

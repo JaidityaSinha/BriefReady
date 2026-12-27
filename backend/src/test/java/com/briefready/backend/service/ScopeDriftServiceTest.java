@@ -55,6 +55,7 @@ class ScopeDriftServiceTest {
                 .tempId("SD1")
                 .title("Dashboard")
                 .changeType("MODIFIED")
+                .confidence(0.9)
                 .description("Add analytics.")
                 .affectedRequirementIds(List.of(approvedId.toString()))
                 .impact("HIGH")
@@ -82,7 +83,7 @@ class ScopeDriftServiceTest {
         ScopeDriftService service = new ScopeDriftService(
                 projects, requirements, mock(ClarificationRepository.class),
                 mock(DecisionRepository.class), aiClient,
-                new ScopeDriftIntegrityService(), persistence);
+                new ScopeDriftIntegrityService(), persistence, "");
 
         var result = service.analyze(projectId, "Add analytics.");
 
@@ -126,6 +127,7 @@ class ScopeDriftServiceTest {
                         .tempId("SD1")
                         .title("Change")
                         .changeType("MODIFIED")
+                        .confidence(0.8)
                         .description("Change it.")
                         .affectedRequirementIds(List.of(UUID.randomUUID().toString()))
                         .impact("LOW")
@@ -134,7 +136,7 @@ class ScopeDriftServiceTest {
         ScopeDriftService service = new ScopeDriftService(
                 projects, requirements, mock(ClarificationRepository.class),
                 mock(DecisionRepository.class), aiClient,
-                new ScopeDriftIntegrityService(), persistence);
+                new ScopeDriftIntegrityService(), persistence, "");
 
         assertThrows(InvalidAiResponseException.class,
                 () -> service.analyze(projectId, "Change it."));
@@ -177,7 +179,7 @@ class ScopeDriftServiceTest {
         ScopeDriftService service = new ScopeDriftService(
                 projects, requirements, mock(ClarificationRepository.class),
                 mock(DecisionRepository.class), aiClient,
-                new ScopeDriftIntegrityService(), persistence);
+                new ScopeDriftIntegrityService(), persistence, "");
 
         service.analyze(projectId, "No new changes.");
 
@@ -194,6 +196,40 @@ class ScopeDriftServiceTest {
                 baseline.get(0).get("description"));
         assertEquals(ApprovalStatus.APPROVED,
                 baseline.get(0).get("approvalStatus"));
+    }
+
+    @Test
+    void calibratedThresholdPreservesAiSuggestionAndRequestsHumanClarification() {
+        UUID projectId = UUID.randomUUID();
+        UUID requirementId = UUID.randomUUID();
+        Project project = Project.builder().id(projectId).name("Store").build();
+        Requirement requirement = requirement(project, requirementId, ApprovalStatus.APPROVED);
+        ProjectRepository projects = mock(ProjectRepository.class);
+        RequirementRepository requirements = mock(RequirementRepository.class);
+        AiServiceClient aiClient = mock(AiServiceClient.class);
+        ScopeChangePersistenceService persistence = mock(ScopeChangePersistenceService.class);
+        when(projects.findById(projectId)).thenReturn(Optional.of(project));
+        when(requirements.findByProjectId(projectId)).thenReturn(List.of(requirement));
+        ScopeDriftChangeDTO change = ScopeDriftChangeDTO.builder()
+                .tempId("SD1").title("Payment provider").changeType("MODIFIED")
+                .confidence(0.42).description("Replace provider.")
+                .affectedRequirementIds(List.of(requirementId.toString()))
+                .impact("MEDIUM").reason("A replacement was requested.")
+                .evidence(List.of(EvidenceDTO.builder().text("Replace it.").build()))
+                .build();
+        when(aiClient.analyzeScopeDrift(any()))
+                .thenReturn(new ScopeDriftResponseDTO(List.of(change)));
+        when(persistence.persistPendingChanges(eq(projectId), anyString(), anyList(), anyMap()))
+                .thenReturn(List.of());
+
+        new ScopeDriftService(projects, requirements, mock(ClarificationRepository.class),
+                mock(DecisionRepository.class), aiClient, new ScopeDriftIntegrityService(),
+                persistence, "0.6").analyze(projectId, "Replace it.");
+
+        assertEquals("NEEDS_CLARIFICATION", change.getChangeType());
+        assertEquals("MODIFIED", change.getAiSuggestedType());
+        verify(persistence).persistPendingChanges(eq(projectId), anyString(),
+                argThat(changes -> changes.getFirst().getChangeType().equals("NEEDS_CLARIFICATION")), anyMap());
     }
 
     private Requirement requirement(

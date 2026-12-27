@@ -140,6 +140,7 @@ New decisions begin with approval status `PENDING`; answering a question does no
 | GET | `/api/v1/projects/{projectId}/scope-drift/changes` | List findings, newest first |
 | POST | `/api/v1/projects/{projectId}/scope-drift/changes/{changeId}/accept` | Record human acceptance of a proposed change |
 | POST | `/api/v1/projects/{projectId}/scope-drift/changes/{changeId}/reject` | Record human rejection of a proposed change |
+| PUT | `/api/v1/projects/{projectId}/scope-drift/changes/{changeId}/classification` | Owner or Project Manager resolves an uncertain classification and selects accepted requirement IDs |
 
 Analysis body:
 
@@ -149,11 +150,24 @@ Analysis body:
 }
 ```
 
-Only approved requirements, resolved clarifications, and approved decisions are sent to the AI service as the baseline; the original unapproved request is excluded. Returned requirement IDs and change types are validated before persistence. Acceptance/rejection records the review outcome; it does not silently rewrite requirements or create a new brief version. Scope changes remain separate proposals until a user edits the brief.
+Scope Drift compares requests with the current accepted active requirement content, including the previous approved content while a draft is pending. Returned requirement IDs and evidence are validated before persistence. Resolving a classification does not edit the brief. Accepting or rejecting a proposal follows the existing versioning workflow.
 
 ## Versioning and errors
 
 Every effective requirement edit, approval change, clarification answer/resolution, or decision creates a new immutable brief version. No-op edits do not create a version. Invalid request bodies return `400`; missing projects/resources return `404`; invalid workflow transitions return `409`.
+
+## Adversarial analysis runs
+
+| Method | Path | Purpose |
+| --- | --- | --- |
+| POST | `/api/v1/projects/{projectId}/adversarial/runs` | Start an asynchronous analysis and receive a `PENDING` run |
+| GET | `/api/v1/projects/{projectId}/adversarial/runs` | List historical run status and hashes |
+| GET | `/api/v1/projects/{projectId}/adversarial/runs/{runId}` | Poll status and read its immutable snapshot and persisted findings |
+
+Only one `PENDING` or `RUNNING` analysis can exist per project. Each run stores
+its context snapshot, SHA-256 content hash, brief version reference, original
+AI finding output, and normalized findings. No project change automatically
+starts a run.
 
 The backend permits browser requests from `http://localhost:5173` by default. Set `FRONTEND_ORIGIN` to the deployed frontend origin. The frontend API base URL is configurable with `VITE_API_BASE_URL` and defaults to `http://localhost:8080/api/v1`.
 

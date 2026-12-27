@@ -279,6 +279,7 @@ content. The original request is not used as the sole comparison baseline.
 - `MODIFIED`
 - `CONFLICTING`
 - `REMOVED`
+- `NEEDS_CLARIFICATION`
 
 `MODIFIED` includes a clear replacement, refinement, split, or merge. `REMOVED`
 requires explicit withdrawal evidence; omission is not sufficient. `CONFLICTING`
@@ -289,6 +290,22 @@ candidates. A change may reference multiple accepted requirement IDs.
 The FastAPI service reads `SCOPE_DRIFT_EMBEDDING_MODEL` (default
 `BAAI/bge-small-en-v1.5`) and `SCOPE_DRIFT_CANDIDATE_LIMIT` (default `5`). The
 embedding model is downloaded on first use and cached in the container.
+AI classification confidence measures support strength, not probability. An
+optional calibrated threshold can promote low-confidence results to
+`NEEDS_CLARIFICATION`; unresolved proposals cannot be accepted. Owners and
+Project Managers can resolve them with
+`PUT /api/v1/projects/{projectId}/scope-drift/changes/{changeId}/classification`,
+passing a resolved `changeType` and selected `affectedRequirementIds`. The
+response retains the original AI classification, confidence, matched IDs, and
+reasoning alongside the actor and resolution timestamp.
+
+### Adversarial analysis integration
+
+The Spring Boot service calls FastAPI `POST /api/v1/adversarial/analyze` with
+`{ "brief": <immutable project context snapshot> }`. FastAPI returns structured
+findings; Spring Boot validates requirement IDs, evidence, severity, likelihood,
+confidence, and analyst attribution, then derives priority deterministically.
+Run creation and persistence remain Spring Boot responsibilities.
 
 ### Impact levels
 

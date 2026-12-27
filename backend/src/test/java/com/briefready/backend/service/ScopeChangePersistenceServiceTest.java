@@ -6,6 +6,7 @@ import com.briefready.backend.entity.*;
 import com.briefready.backend.enums.*;
 import com.briefready.backend.exception.ResourceConflictException;
 import com.briefready.backend.repository.*;
+import com.briefready.backend.security.AuthenticatedUser;
 import org.junit.jupiter.api.Test;
 import tools.jackson.databind.ObjectMapper;
 
@@ -400,6 +401,70 @@ class ScopeChangePersistenceServiceTest {
                 project, "Scope change rejected: Analytics");
     }
 
+    @Test
+    void humanResolutionPreservesOriginalAiClassificationAndReasoning() {
+        UUID projectId = UUID.randomUUID();
+        UUID requirementId = UUID.randomUUID();
+        UUID changeId = UUID.randomUUID();
+        UUID actorId = UUID.randomUUID();
+        Project project = Project.builder().id(projectId).name("Website").build();
+        Requirement requirement = requirement(project, requirementId);
+        ScopeChange change = scopeChange(project, changeId, requirementId,
+                ScopeChangeType.NEEDS_CLARIFICATION);
+        change.setAiSuggestedType(ScopeChangeType.CONFLICTING);
+        change.setAiConfidence(0.31);
+        change.setAiAffectedRequirementIds("[\"" + requirementId + "\"]");
+        change.setReason("The AI could not determine whether the change replaces or coexists.");
+        ScopeChangeRepository changes = mock(ScopeChangeRepository.class);
+        ProjectRepository projects = mock(ProjectRepository.class);
+        RequirementRepository requirements = mock(RequirementRepository.class);
+        UserAccountRepository users = mock(UserAccountRepository.class);
+        UserAccount actorAccount = UserAccount.builder().id(actorId)
+                .email("owner@example.com").displayName("Owner").passwordHash("hash").build();
+        when(projects.findByIdForUpdate(projectId)).thenReturn(Optional.of(project));
+        when(changes.findByIdAndProjectIdForUpdate(changeId, projectId)).thenReturn(Optional.of(change));
+        when(changes.save(change)).thenReturn(change);
+        when(requirements.findByIdAndProjectIdForUpdate(requirementId, projectId))
+                .thenReturn(Optional.of(requirement));
+        when(users.findById(actorId)).thenReturn(Optional.of(actorAccount));
+        ScopeChangePersistenceService service = new ScopeChangePersistenceService(
+                projects, changes, requirements, mock(EvidenceRepository.class),
+                mock(RequirementRelationRepository.class), mock(BriefVersioningService.class),
+                new EvidenceValidationService(), new ObjectMapper(), users);
+
+        var result = service.resolveClassification(projectId, changeId,
+                ScopeChangeType.MODIFIED, List.of(requirementId),
+                new AuthenticatedUser(actorId, actorAccount.getEmail(),
+                        actorAccount.getDisplayName(), UUID.randomUUID()));
+
+        assertEquals(ScopeChangeType.MODIFIED, change.getChangeType());
+        assertEquals(ScopeChangeType.CONFLICTING, change.getAiSuggestedType());
+        assertEquals("The AI could not determine whether the change replaces or coexists.", change.getReason());
+        assertEquals(actorId, result.getClassificationResolvedByUserId());
+        assertNotNull(result.getClassificationResolvedAt());
+        assertEquals(0.31, result.getAiConfidence());
+        assertEquals(List.of(requirementId), result.getAiAffectedRequirementIds());
+    }
+
+    @Test
+    void unresolvedClassificationCannotBeAccepted() {
+        UUID projectId = UUID.randomUUID();
+        UUID changeId = UUID.randomUUID();
+        Project project = Project.builder().id(projectId).build();
+        ScopeChange change = scopeChange(project, changeId, null,
+                ScopeChangeType.NEEDS_CLARIFICATION);
+        ProjectRepository projects = mock(ProjectRepository.class);
+        ScopeChangeRepository changes = mock(ScopeChangeRepository.class);
+        when(projects.findByIdForUpdate(projectId)).thenReturn(Optional.of(project));
+        when(changes.findByIdAndProjectIdForUpdate(changeId, projectId)).thenReturn(Optional.of(change));
+        var service = service(projects, changes, mock(RequirementRepository.class),
+                mock(EvidenceRepository.class), mock(RequirementRelationRepository.class),
+                mock(BriefVersioningService.class));
+
+        assertThrows(ResourceConflictException.class,
+                () -> service.applyChange(projectId, changeId, false));
+    }
+
     private ScopeChangePersistenceService service(
             ProjectRepository projects,
             ScopeChangeRepository changes,
@@ -409,7 +474,7 @@ class ScopeChangePersistenceServiceTest {
             BriefVersioningService versions) {
         return new ScopeChangePersistenceService(projects, changes, requirements,
                 evidence, relations, versions, new EvidenceValidationService(),
-                new ObjectMapper());
+                new ObjectMapper(), mock(UserAccountRepository.class));
     }
 
     private Requirement requirement(Project project, UUID id) {

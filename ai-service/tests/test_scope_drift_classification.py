@@ -32,6 +32,7 @@ class ScopeDriftClassificationTests(unittest.TestCase):
                     "tempId": "SD1",
                     "title": "Wrong model title is replaced by extraction",
                     "changeType": "CONFLICTING",
+                    "confidence": 0.91,
                     "description": "Wrong model text is replaced by extraction.",
                     "affectedRequirementIds": ["R-payment"],
                     "impact": "MEDIUM",
@@ -75,7 +76,7 @@ class ScopeDriftClassificationTests(unittest.TestCase):
     def test_invalid_non_candidate_match_is_rejected(self):
         approved = {"id": "R-allowed", "title": "Payment", "description": "Checkout"}
         extracted = {"changes": [{"title": "Export", "description": "Export reports.", "evidence": [{"text": "Export reports."}]}]}
-        classified = {"changes": [{"tempId": "SD1", "title": "Export", "changeType": "MODIFIED", "description": "Export reports.", "affectedRequirementIds": ["invented"], "impact": "LOW", "reason": "Model output id is not a candidate.", "evidence": [{"text": "Export reports."}]}]}
+        classified = {"changes": [{"tempId": "SD1", "title": "Export", "changeType": "MODIFIED", "confidence": 0.7, "description": "Export reports.", "affectedRequirementIds": ["invented"], "impact": "LOW", "reason": "Model output id is not a candidate.", "evidence": [{"text": "Export reports."}]}]}
         responses = [extracted, classified]
         completion_results = [SimpleNamespace(choices=[SimpleNamespace(message=SimpleNamespace(content=json.dumps(value)))]) for value in responses]
         with patch("services.scope_drift_service.client.chat.completions.create", side_effect=completion_results), \

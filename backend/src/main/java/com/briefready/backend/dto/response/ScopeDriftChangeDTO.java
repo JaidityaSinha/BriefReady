@@ -25,5 +25,9 @@ public class ScopeDriftChangeDTO {
 
     private String reason;
 
+    private Double confidence;
+
+    private String aiSuggestedType;
+
     private List<EvidenceDTO> evidence;
 }

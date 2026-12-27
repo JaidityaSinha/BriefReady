@@ -24,11 +24,17 @@ public class ScopeChangeResponseDTO {
 
     private ScopeChangeType changeType;
 
+    private ScopeChangeType aiSuggestedType;
+
+    private Double aiConfidence;
+
     private String title;
 
     private String description;
 
     private List<UUID> affectedRequirementIds;
+
+    private List<UUID> aiAffectedRequirementIds;
 
     private ScopeImpact impact;
 
@@ -55,4 +61,8 @@ public class ScopeChangeResponseDTO {
     private LocalDateTime reviewedAt;
 
     private LocalDateTime removalReviewedAt;
+
+    private UUID classificationResolvedByUserId;
+
+    private LocalDateTime classificationResolvedAt;
 }

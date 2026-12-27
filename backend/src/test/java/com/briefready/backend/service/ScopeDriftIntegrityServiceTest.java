@@ -95,6 +95,15 @@ class ScopeDriftIntegrityServiceTest {
         assertEquals("MODIFIED", replaced.getChangeType());
     }
 
+    @Test
+    void clarificationCanPreserveAnUncertainCandidateSet() {
+        UUID candidateId = UUID.randomUUID();
+        ScopeDriftResponseDTO response = new ScopeDriftResponseDTO(List.of(
+                change("SD1", "NEEDS_CLARIFICATION", List.of(candidateId.toString()))));
+
+        assertDoesNotThrow(() -> service.validate(response, Set.of(candidateId)));
+    }
+
     private ScopeDriftChangeDTO change(
             String tempId, String type, List<String> requirementIds) {
         return ScopeDriftChangeDTO.builder()
@@ -105,6 +114,7 @@ class ScopeDriftIntegrityServiceTest {
                 .affectedRequirementIds(requirementIds)
                 .impact("MEDIUM")
                 .reason("This was not part of the approved scope.")
+                .confidence(0.8)
                 .evidence(List.of(EvidenceDTO.builder()
                         .text("Add an analytics dashboard.")
                         .startOffset(0)

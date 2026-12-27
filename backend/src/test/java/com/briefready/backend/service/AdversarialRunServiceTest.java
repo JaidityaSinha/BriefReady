@@ -1,0 +1,78 @@
+package com.briefready.backend.service;
+
+import com.briefready.backend.entity.AdversarialRun;
+import com.briefready.backend.entity.Project;
+import com.briefready.backend.entity.UserAccount;
+import com.briefready.backend.enums.AdversarialRunStatus;
+import com.briefready.backend.exception.ResourceConflictException;
+import com.briefready.backend.repository.*;
+import com.briefready.backend.security.AuthenticatedUser;
+import org.junit.jupiter.api.Test;
+import tools.jackson.databind.ObjectMapper;
+
+import java.util.Optional;
+import java.util.Set;
+import java.util.UUID;
+
+import static org.junit.jupiter.api.Assertions.*;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.*;
+
+class AdversarialRunServiceTest {
+    @Test
+    void persistsSnapshotAndSchedulesWorkerAfterStart() {
+        UUID projectId = UUID.randomUUID();
+        UUID userId = UUID.randomUUID();
+        UUID runId = UUID.randomUUID();
+        Project project = Project.builder().id(projectId).name("Store").originalRequest("Build a store.").build();
+        UserAccount actor = UserAccount.builder().id(userId).email("owner@example.com")
+                .displayName("Owner").passwordHash("hash").build();
+        ProjectRepository projects = mock(ProjectRepository.class);
+        UserAccountRepository users = mock(UserAccountRepository.class);
+        AdversarialRunRepository runs = mock(AdversarialRunRepository.class);
+        AdversarialFindingRepository findings = mock(AdversarialFindingRepository.class);
+        AdversarialContextSnapshotService snapshots = mock(AdversarialContextSnapshotService.class);
+        AdversarialRunWorker worker = mock(AdversarialRunWorker.class);
+        when(projects.findByIdForUpdate(projectId)).thenReturn(Optional.of(project));
+        when(runs.existsByProjectIdAndStatusIn(projectId, Set.of(
+                AdversarialRunStatus.PENDING, AdversarialRunStatus.RUNNING))).thenReturn(false);
+        when(users.findById(userId)).thenReturn(Optional.of(actor));
+        when(snapshots.capture(projectId)).thenReturn(
+                new AdversarialContextSnapshotService.CapturedSnapshot("{\"requirements\":[]}", "hash", null));
+        when(runs.save(any(AdversarialRun.class))).thenAnswer(invocation -> {
+            AdversarialRun run = invocation.getArgument(0);
+            run.setId(runId);
+            return run;
+        });
+        var service = new AdversarialRunService(projects, users, runs, findings,
+                snapshots, worker, new ObjectMapper());
+
+        var response = service.start(projectId,
+                new AuthenticatedUser(userId, actor.getEmail(), actor.getDisplayName(), UUID.randomUUID()));
+
+        assertEquals(runId, response.id());
+        assertEquals(AdversarialRunStatus.PENDING, response.status());
+        assertEquals("hash", response.contentHash());
+        verify(worker).execute(runId);
+        verify(runs).save(any(AdversarialRun.class));
+    }
+
+    @Test
+    void rejectsSecondActiveRunBeforeTakingAnotherSnapshot() {
+        UUID projectId = UUID.randomUUID();
+        Project project = Project.builder().id(projectId).build();
+        ProjectRepository projects = mock(ProjectRepository.class);
+        AdversarialRunRepository runs = mock(AdversarialRunRepository.class);
+        AdversarialContextSnapshotService snapshots = mock(AdversarialContextSnapshotService.class);
+        when(projects.findByIdForUpdate(projectId)).thenReturn(Optional.of(project));
+        when(runs.existsByProjectIdAndStatusIn(projectId, Set.of(
+                AdversarialRunStatus.PENDING, AdversarialRunStatus.RUNNING))).thenReturn(true);
+        var service = new AdversarialRunService(projects, mock(UserAccountRepository.class), runs,
+                mock(AdversarialFindingRepository.class), snapshots, mock(AdversarialRunWorker.class),
+                new ObjectMapper());
+
+        assertThrows(ResourceConflictException.class, () -> service.start(projectId,
+                new AuthenticatedUser(UUID.randomUUID(), "owner@example.com", "Owner", UUID.randomUUID())));
+        verifyNoInteractions(snapshots);
+    }
+}

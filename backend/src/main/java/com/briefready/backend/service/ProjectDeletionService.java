@@ -23,6 +23,8 @@ public class ProjectDeletionService {
     private final ProjectInvitationRepository invitationRepository;
     private final OwnershipTransferRepository transferRepository;
     private final ProjectAuditEventRepository auditRepository;
+    private final AdversarialFindingRepository adversarialFindingRepository;
+    private final AdversarialRunRepository adversarialRunRepository;
 
     public ProjectDeletionService(
             ProjectRepository projectRepository,
@@ -36,7 +38,9 @@ public class ProjectDeletionService {
             ProjectMembershipRepository membershipRepository,
             ProjectInvitationRepository invitationRepository,
             OwnershipTransferRepository transferRepository,
-            ProjectAuditEventRepository auditRepository) {
+            ProjectAuditEventRepository auditRepository,
+            AdversarialFindingRepository adversarialFindingRepository,
+            AdversarialRunRepository adversarialRunRepository) {
         this.projectRepository = projectRepository;
         this.requirementRepository = requirementRepository;
         this.evidenceRepository = evidenceRepository;
@@ -49,6 +53,8 @@ public class ProjectDeletionService {
         this.invitationRepository = invitationRepository;
         this.transferRepository = transferRepository;
         this.auditRepository = auditRepository;
+        this.adversarialFindingRepository = adversarialFindingRepository;
+        this.adversarialRunRepository = adversarialRunRepository;
     }
 
     @Transactional
@@ -76,6 +82,8 @@ public class ProjectDeletionService {
         invitationRepository.deleteByProjectId(projectId);
         transferRepository.deleteByProjectId(projectId);
         auditRepository.deleteByProjectId(projectId);
+        adversarialFindingRepository.deleteByRunProjectId(projectId);
+        adversarialRunRepository.deleteByProjectId(projectId);
         membershipRepository.deleteByProjectId(projectId);
 
         projectRepository.delete(project);

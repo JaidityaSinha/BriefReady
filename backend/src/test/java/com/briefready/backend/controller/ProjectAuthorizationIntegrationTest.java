@@ -155,6 +155,28 @@ class ProjectAuthorizationIntegrationTest {
                 .get("approvedTitle").asString());
     }
 
+    @Test
+    void onlyManagersCanResolveScopeDriftClassification() throws Exception {
+        String ownerToken = register("scope-owner-" + UUID.randomUUID() + "@example.com");
+        String developerToken = register("scope-dev-" + UUID.randomUUID() + "@example.com");
+        String managerToken = register("scope-manager-" + UUID.randomUUID() + "@example.com");
+        Project project = createProject("Scope clarification permissions");
+        addMember(project, userFromToken(ownerToken), ProjectRole.OWNER);
+        addMember(project, userFromToken(developerToken), ProjectRole.DEVELOPER);
+        addMember(project, userFromToken(managerToken), ProjectRole.PROJECT_MANAGER);
+        UUID changeId = UUID.randomUUID();
+        String route = "/api/v1/projects/" + project.getId()
+                + "/scope-drift/changes/" + changeId + "/classification";
+        String request = "{\"changeType\":\"NEW\",\"affectedRequirementIds\":[]}";
+
+        mockMvc.perform(put(route).header("Authorization", "Bearer " + developerToken)
+                        .contentType(MediaType.APPLICATION_JSON).content(request))
+                .andExpect(status().isForbidden());
+        mockMvc.perform(put(route).header("Authorization", "Bearer " + managerToken)
+                        .contentType(MediaType.APPLICATION_JSON).content(request))
+                .andExpect(status().isNotFound());
+    }
+
     private String register(String email) throws Exception {
         String response = mockMvc.perform(post("/api/v1/auth/register")
                         .contentType(MediaType.APPLICATION_JSON)

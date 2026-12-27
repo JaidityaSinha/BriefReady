@@ -2,6 +2,7 @@ package com.briefready.backend.controller;
 
 import com.briefready.backend.dto.request.ScopeDriftAnalysisRequest;
 import com.briefready.backend.dto.request.ScopeChangeApplicationRequest;
+import com.briefready.backend.dto.request.ScopeChangeClassificationRequest;
 import com.briefready.backend.dto.response.ScopeChangeResponseDTO;
 import com.briefready.backend.dto.response.ScopeDriftAnalysisResponseDTO;
 import com.briefready.backend.enums.ScopeRemovalReviewStatus;
@@ -74,6 +75,18 @@ public class ScopeDriftController {
         authorizationService.requireManager(user, projectId);
         return ResponseEntity.ok(
                 persistenceService.rejectChange(projectId, changeId));
+    }
+
+    @PutMapping("/changes/{changeId}/classification")
+    public ResponseEntity<ScopeChangeResponseDTO> resolveClassification(
+            @PathVariable UUID projectId,
+            @PathVariable UUID changeId,
+            @Valid @RequestBody ScopeChangeClassificationRequest request,
+            @AuthenticationPrincipal AuthenticatedUser user) {
+        authorizationService.requireManager(user, projectId);
+        return ResponseEntity.ok(persistenceService.resolveClassification(
+                projectId, changeId, request.changeType(),
+                request.affectedRequirementIds(), user));
     }
 
     @PostMapping("/changes/{changeId}/removal-approve")

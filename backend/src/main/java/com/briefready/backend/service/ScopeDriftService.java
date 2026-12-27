@@ -9,6 +9,7 @@ import com.briefready.backend.exception.ResourceConflictException;
 import com.briefready.backend.exception.ResourceNotFoundException;
 import com.briefready.backend.repository.*;
 import org.springframework.stereotype.Service;
+import org.springframework.beans.factory.annotation.Value;
 
 import java.util.*;
 
@@ -22,6 +23,7 @@ public class ScopeDriftService {
     private final AiServiceClient aiServiceClient;
     private final ScopeDriftIntegrityService integrityService;
     private final ScopeChangePersistenceService persistenceService;
+    private final String clarificationThreshold;
 
     public ScopeDriftService(
             ProjectRepository projectRepository,
@@ -30,7 +32,8 @@ public class ScopeDriftService {
             DecisionRepository decisionRepository,
             AiServiceClient aiServiceClient,
             ScopeDriftIntegrityService integrityService,
-            ScopeChangePersistenceService persistenceService) {
+            ScopeChangePersistenceService persistenceService,
+            @Value("${scope.drift.clarification-threshold:}") String clarificationThreshold) {
         this.projectRepository = projectRepository;
         this.requirementRepository = requirementRepository;
         this.clarificationRepository = clarificationRepository;
@@ -38,6 +41,7 @@ public class ScopeDriftService {
         this.aiServiceClient = aiServiceClient;
         this.integrityService = integrityService;
         this.persistenceService = persistenceService;
+        this.clarificationThreshold = clarificationThreshold;
     }
 
     public ScopeDriftAnalysisResponseDTO analyze(
@@ -70,6 +74,7 @@ public class ScopeDriftService {
                         .approvedBrief(approvedBrief)
                         .newClientRequest(newClientRequest)
                         .build());
+        applyClarificationThreshold(aiResponse);
         integrityService.validate(aiResponse, approvedIds, newClientRequest);
 
         List<ScopeChangeResponseDTO> changes =
@@ -80,6 +85,29 @@ public class ScopeDriftService {
                 .projectId(projectId)
                 .changes(changes)
                 .build();
+    }
+
+    private void applyClarificationThreshold(ScopeDriftResponseDTO response) {
+        if (response == null || response.getChanges() == null) return;
+        Double threshold = null;
+        if (clarificationThreshold != null && !clarificationThreshold.isBlank()) {
+            try {
+                threshold = Double.parseDouble(clarificationThreshold);
+            } catch (NumberFormatException exception) {
+                throw new IllegalStateException("SCOPE_DRIFT_CLARIFICATION_THRESHOLD must be a number", exception);
+            }
+            if (!Double.isFinite(threshold) || threshold < 0 || threshold > 1) {
+                throw new IllegalStateException("SCOPE_DRIFT_CLARIFICATION_THRESHOLD must be between 0 and 1");
+            }
+        }
+        Double configuredThreshold = threshold;
+        response.getChanges().forEach(change -> {
+            change.setAiSuggestedType(change.getChangeType());
+            if (configuredThreshold != null && change.getConfidence() != null
+                    && change.getConfidence() < configuredThreshold) {
+                change.setChangeType("NEEDS_CLARIFICATION");
+            }
+        });
     }
 
     private Map<String, Object> buildApprovedBrief(

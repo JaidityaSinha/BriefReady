@@ -4,5 +4,6 @@ public enum ScopeChangeType {
     NEW,
     MODIFIED,
     CONFLICTING,
-    REMOVED
+    REMOVED,
+    NEEDS_CLARIFICATION
 }

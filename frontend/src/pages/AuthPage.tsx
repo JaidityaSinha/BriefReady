@@ -1,5 +1,6 @@
-import { useEffect, useState, type FormEvent } from "react";
+import { useEffect, useState, type FormEvent, type MouseEvent } from "react";
 import axios from "axios";
+import { MoonStars, Sun } from "@phosphor-icons/react";
 import { Navigate, useLocation, useNavigate } from "react-router-dom";
 import { useAuth } from "../contexts/useAuth";
 import "./AuthPage.css";
@@ -14,6 +15,9 @@ function AuthPage() {
     const [displayName, setDisplayName] = useState("");
     const [error, setError] = useState("");
     const [submitting, setSubmitting] = useState(false);
+    const [theme, setTheme] = useState<"light" | "dark">(() =>
+        document.documentElement.dataset.theme === "dark" ? "dark" : "light",
+    );
     const [pixelReveal, setPixelReveal] = useState(() => {
         try {
             return window.sessionStorage.getItem("briefready-auth-logo-seen") !== "1";
@@ -34,7 +38,44 @@ function AuthPage() {
         }
     }, [pixelReveal]);
 
+    useEffect(() => {
+        document.documentElement.dataset.theme = theme;
+        try {
+            window.localStorage.setItem("briefready-theme", theme);
+        } catch (storageError) {
+            console.warn("Could not save the color theme preference.", storageError);
+        }
+    }, [theme]);
+
     if (user) return <Navigate to="/" replace />;
+
+    const logoTheme = document.documentElement.dataset.theme === "dark" ? "dark" : "light";
+
+    function toggleTheme(event: MouseEvent<HTMLButtonElement>) {
+        const nextTheme = theme === "dark" ? "light" : "dark";
+        const bounds = event.currentTarget.getBoundingClientRect();
+        const root = document.documentElement;
+        root.style.setProperty("--theme-wipe-x", `${event.clientX || bounds.left + bounds.width / 2}px`);
+        root.style.setProperty("--theme-wipe-y", `${event.clientY || bounds.top + bounds.height / 2}px`);
+        const updateTheme = () => {
+            root.dataset.theme = nextTheme;
+            setTheme(nextTheme);
+        };
+        const transitionDocument = document as Document & {
+            startViewTransition?: (update: () => void) => { finished: Promise<void> };
+        };
+
+        if (!window.matchMedia("(prefers-reduced-motion: reduce)").matches && transitionDocument.startViewTransition) {
+            root.classList.add("theme-view-transition");
+            const transition = transitionDocument.startViewTransition(updateTheme);
+            void transition.finished.then(
+                () => root.classList.remove("theme-view-transition"),
+                () => root.classList.remove("theme-view-transition"),
+            );
+        } else {
+            updateTheme();
+        }
+    }
 
     async function submit(event: FormEvent<HTMLFormElement>) {
         event.preventDefault();
@@ -60,14 +101,30 @@ function AuthPage() {
 
     return (
         <main className="auth-gate">
+            <button
+                className="theme-toggle auth-gate__theme-toggle"
+                type="button"
+                aria-label={`Switch to ${theme === "dark" ? "light" : "dark"} mode`}
+                aria-pressed={theme === "dark"}
+                title={`Switch to ${theme === "dark" ? "light" : "dark"} mode`}
+                onClick={toggleTheme}
+            >
+                <span className="theme-toggle__track" aria-hidden="true">
+                    <span className="theme-toggle__thumb">
+                        {theme === "dark"
+                            ? <MoonStars size={15} weight="duotone" />
+                            : <Sun size={15} weight="duotone" />}
+                    </span>
+                </span>
+                <span className="theme-toggle__label">{theme === "dark" ? "Dark mode" : "Light mode"}</span>
+            </button>
             <section className="auth-gate__brand-panel" aria-label="BriefReady">
                 <div className="auth-gate__hex-field" aria-hidden="true"><span className="auth-gate__hex-sweep" /></div>
                 <div className="auth-gate__brand-content">
-                    <img
-                        className={`auth-gate__logo${pixelReveal ? " auth-gate__logo--pixel-reveal" : ""}`}
-                        src={document.documentElement.dataset.theme === "dark" ? "/briefready-logo-dark.png" : "/briefready-logo-light.png"}
-                        alt="BriefReady"
-                    />
+                    <span className={`auth-gate__logo-frame${pixelReveal ? " auth-gate__logo-frame--resolving" : ""}`}>
+                        <img className="auth-gate__logo" src={`/auth-logo-${logoTheme}.png`} alt="BriefReady" />
+                        {pixelReveal && <img className="auth-gate__logo-pixel" src={`/auth-logo-${logoTheme}-pixel.png`} alt="" aria-hidden="true" />}
+                    </span>
                     <p>Clarity before commitment.</p>
                     <span>Turn early conversations into decisions your team can stand behind.</span>
                 </div>

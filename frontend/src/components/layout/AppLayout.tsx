@@ -1,20 +1,532 @@
-import { useEffect, useRef, useState } from "react";
-import { ChevronDown, LogOut, Menu, Moon, Sun, Users, X } from "lucide-react";
+import {
+    useEffect,
+    useLayoutEffect,
+    useRef,
+    useState,
+    type MouseEvent,
+    type PointerEvent as ReactPointerEvent,
+} from "react";
+import {
+    ChevronDown,
+    LayoutDashboard,
+    Network,
+    FileText,
+    History,
+    Search,
+    Plus,
+    Info,
+    PanelLeftClose,
+    PanelLeftOpen,
+    Users,
+    LogOut,
+    Shield,
+} from "lucide-react";
+import { MoonStars, Sun } from "@phosphor-icons/react";
 import { Link, NavLink, Outlet, useNavigate, useSearchParams } from "react-router-dom";
 import { useAuth } from "../../contexts/useAuth";
 import { getProjects, getTeamMembers } from "../../services/projectApi";
 import type { ProjectSummary, TeamMember } from "../../types/api";
+import Magnetic from "../ui/Magnetic";
 import "./AppLayout.css";
 
-const intelligence=[{label:"Project Brief",path:"/brief"},{label:"Provenance Graph",path:"/graph"},{label:"Scope Drift",path:"/scope-drift"},{label:"Adversarial Testing",path:"/adversarial-testing"},{label:"Adversarial Graph",path:"/adversarial-graph"}];
-function AppLayout(){const {logout}=useAuth();const navigate=useNavigate();const [params,setParams]=useSearchParams();const [theme,setTheme]=useState<"light"|"dark">(()=>document.documentElement.dataset.theme==="dark"?"dark":"light");const [open,setOpen]=useState(false);const [mobile,setMobile]=useState(false);const [intelOpen,setIntelOpen]=useState(false);const [projects,setProjects]=useState<ProjectSummary[]>([]);const [members,setMembers]=useState<TeamMember[]>([]);const requestedProjectId=params.get("projectId")??"";const projectId=requestedProjectId||projects[0]?.id||"";const timer=useRef<number|undefined>(undefined);const navRef=useRef<HTMLElement>(null);
- useEffect(()=>{document.documentElement.dataset.theme=theme;try{localStorage.setItem("briefready-theme",theme);}catch{/* Storage may be disabled by the browser. */}},[theme]);
- useEffect(()=>{getProjects().then(items=>{setProjects(items);if(!requestedProjectId&&items[0])setParams({projectId:items[0].id},{replace:true});}).catch(()=>undefined);},[requestedProjectId,setParams]);
- useEffect(()=>{if(projectId)getTeamMembers(projectId).then(setMembers).catch(()=>setMembers([]));},[projectId]);
- const reveal=()=>{if(timer.current)window.clearTimeout(timer.current);setOpen(true);};const conceal=()=>{if(timer.current)window.clearTimeout(timer.current);timer.current=window.setTimeout(()=>{if(!navRef.current?.contains(document.activeElement))setOpen(false);},130);};
- const chooseProject=(id:string)=>{setParams(current=>{const next=new URLSearchParams(current);next.set("projectId",id);return next;},{replace:true});};
- const closeNavigation=()=>{setMobile(false);setIntelOpen(false);setOpen(false);};
- const toggleTheme=()=>setTheme(v=>v==="dark"?"light":"dark");
- return <div className="app-layout-v3"><div className={`nav-reveal ${open?"nav-reveal--open":""}`} onPointerEnter={reveal} onPointerLeave={conceal} onFocusCapture={reveal} onBlurCapture={e=>{if(!e.currentTarget.contains(e.relatedTarget as Node|null))conceal();}}><button className="nav-hover-zone" aria-label={open?"Hide navigation":"Show navigation"} aria-expanded={open} onClick={()=>setOpen(v=>!v)} onKeyDown={e=>{if(e.key==="Escape")setOpen(false);}}><span/></button><header className="app-topbar" ref={navRef}><Link to="/" className="topbar-logo" aria-label="BriefReady overview"><img src={theme==="dark"?"/briefready-logo-dark.png":"/briefready-logo-light.png"} onError={e=>{e.currentTarget.src="/briefready-logo.png";}} alt="BriefReady"/></Link><button className="mobile-nav-toggle" aria-label={mobile?"Close navigation":"Open navigation"} onClick={()=>setMobile(v=>!v)}>{mobile?<X size={18}/>:<Menu size={18}/>}</button><nav className={`primary-navigation ${mobile?"primary-navigation--mobile-open":""}`} aria-label="Primary navigation"><NavLink end to="/" onClick={closeNavigation}>Overview</NavLink><div className={`intelligence-menu ${intelOpen?"intelligence-menu--open":""}`}><button className="intelligence-trigger" aria-expanded={intelOpen} onClick={()=>setIntelOpen(v=>!v)}>Intelligence <ChevronDown size={15}/></button><div className="intelligence-dropdown">{intelligence.map(item=><NavLink key={item.path} to={item.path+(projectId?`?projectId=${projectId}`:"")} onClick={closeNavigation}>{item.label}</NavLink>)}</div></div><NavLink to="/history" onClick={closeNavigation}>Brief History</NavLink></nav><div className="topbar-tools">{projects.length>0&&<select className="project-switcher" aria-label="Switch project" value={projectId} onChange={e=>chooseProject(e.target.value)}>{projects.map(p=><option key={p.id} value={p.id}>{p.name}</option>)}</select>}<button className="team-avatar-stack" title="Team & Access" aria-label="Team & Access" onClick={()=>{closeNavigation();navigate(`/team?projectId=${projectId}`);}}>{members.slice(0,3).map(m=><span className="team-avatar-stack__avatar" key={m.userId}>{(m.displayName||m.email).slice(0,1).toUpperCase()}</span>)}{members.length>3&&<span className="team-avatar-stack__more">+{members.length-3}</span>}{members.length===0&&<Users size={17}/>}</button><button className="topbar-icon-button" aria-label={`Switch to ${theme==="dark"?"light":"dark"} mode`} onClick={toggleTheme}>{theme==="dark"?<Sun size={17}/>:<Moon size={17}/>}</button><button className="topbar-icon-button" aria-label="Sign out" title="Sign out" onClick={()=>void logout().finally(()=>navigate("/login",{replace:true}))}><LogOut size={17}/></button></div></header></div><main className="app-content-v3"><Outlet/></main></div>;
+const intelligence = [
+    { label: "Project Brief", path: "/brief", icon: FileText },
+    { label: "Provenance Graph", path: "/graph", icon: Network },
+    { label: "Scope Drift", path: "/scope-drift", icon: Search },
+    { label: "Adversarial Testing", path: "/adversarial-testing", icon: Shield },
+    { label: "Adversarial Graph", path: "/adversarial-graph", icon: Network },
+];
+
+const navigation = [
+    { label: "Overview", shortLabel: "O", path: "/", id: "overview" },
+    { label: "Intelligence", shortLabel: "I", path: "/brief", id: "intelligence" },
+    { label: "Brief History", shortLabel: "BH", path: "/history", id: "history" },
+];
+
+interface NavigationFlight {
+    id: string;
+    label: string;
+    left: number;
+    top: number;
 }
+
+const navigationFlightDuration = 1250;
+const brandAnimationDuration = 1800;
+
+function AppLayout() {
+    const { logout } = useAuth();
+    const navigate = useNavigate();
+    const [params, setParams] = useSearchParams();
+    const navigationRef = useRef<HTMLElement>(null);
+    const topNavigationRef = useRef<HTMLElement>(null);
+    const navigationFlightRef = useRef<HTMLDivElement>(null);
+    const cursorGlowRef = useRef<HTMLSpanElement>(null);
+    const [theme, setTheme] = useState<"light" | "dark">(() =>
+        document.documentElement.dataset.theme === "dark" ? "dark" : "light",
+    );
+    const [projects, setProjects] = useState<ProjectSummary[]>([]);
+    const [members, setMembers] = useState<TeamMember[]>([]);
+    const [intelligenceOpen, setIntelligenceOpen] = useState(true);
+    const [topIntelligenceOpen, setTopIntelligenceOpen] = useState(false);
+    const projectParam = params.get("projectId") ?? "";
+    const projectId = projectParam || projects[0]?.id || "";
+    const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
+    const [compactNavExpanded, setCompactNavExpanded] = useState(true);
+    const [flyingInitials, setFlyingInitials] = useState<NavigationFlight[]>([]);
+    const [brandAnimating, setBrandAnimating] = useState(
+        () => !window.matchMedia("(prefers-reduced-motion: reduce)").matches,
+    );
+
+    function moveCursorGlow(event: ReactPointerEvent<HTMLDivElement>) {
+        if (event.pointerType !== "mouse") return;
+        const glow = cursorGlowRef.current;
+        if (!glow) return;
+
+        glow.style.left = `${event.clientX}px`;
+        glow.style.top = `${event.clientY}px`;
+        glow.classList.add("cursor-glow--visible");
+    }
+
+    function hideCursorGlow() {
+        cursorGlowRef.current?.classList.remove("cursor-glow--visible");
+    }
+
+    useEffect(() => {
+        document.documentElement.dataset.theme = theme;
+        try {
+            window.localStorage.setItem("briefready-theme", theme);
+        } catch (error) {
+            console.warn("Could not save the color theme preference.", error);
+        }
+    }, [theme]);
+
+    useEffect(() => {
+        getProjects().then((items) => {
+            setProjects(items);
+            if (!projectParam && items[0]) setParams({ projectId: items[0].id }, { replace: true });
+        }).catch(() => undefined);
+    }, [projectParam, setParams]);
+
+    useEffect(() => {
+        if (projectId) getTeamMembers(projectId).then(setMembers).catch(() => setMembers([]));
+    }, [projectId]);
+
+    useEffect(() => {
+        if (!topIntelligenceOpen) return;
+        const closeOnOutsideClick = (event: PointerEvent) => {
+            const menu = topNavigationRef.current?.querySelector(".top-nav-menu");
+            if (event.target instanceof Node && !menu?.contains(event.target)) {
+                setTopIntelligenceOpen(false);
+            }
+        };
+        const closeOnEscape = (event: KeyboardEvent) => {
+            if (event.key === "Escape") setTopIntelligenceOpen(false);
+        };
+        document.addEventListener("pointerdown", closeOnOutsideClick);
+        document.addEventListener("keydown", closeOnEscape);
+        return () => {
+            document.removeEventListener("pointerdown", closeOnOutsideClick);
+            document.removeEventListener("keydown", closeOnEscape);
+        };
+    }, [topIntelligenceOpen]);
+
+    useEffect(() => {
+        if (!brandAnimating) return;
+        const timer = window.setTimeout(
+            () => setBrandAnimating(false),
+            brandAnimationDuration,
+        );
+        return () => window.clearTimeout(timer);
+    }, [brandAnimating]);
+
+    useLayoutEffect(() => {
+        if (!sidebarCollapsed || flyingInitials.length === 0) return;
+        const topNavigation = topNavigationRef.current;
+        const flightLayer = navigationFlightRef.current;
+        if (!topNavigation || !flightLayer) return;
+
+        topNavigation.classList.add("top-navigation--expanded");
+        const targetPositions = new Map(
+            flyingInitials.map(({ id }) => {
+                const target = topNavigation.querySelector<HTMLElement>(
+                    `[data-nav-target="${id}"]`,
+                );
+                const targetBounds = target?.closest<HTMLElement>(".nav-link")?.getBoundingClientRect();
+                return [
+                    id,
+                    targetBounds
+                        ? {
+                            left: targetBounds.left + targetBounds.width / 2,
+                            top: targetBounds.top + targetBounds.height / 2,
+                        }
+                        : null,
+                ] as const;
+            }),
+        );
+        topNavigation.classList.remove("top-navigation--expanded");
+
+        const animations = flyingInitials.flatMap(({ id, left, top }) => {
+            const initial = flightLayer.querySelector<HTMLElement>(
+                `[data-nav-flight="${id}"]`,
+            );
+            const target = targetPositions.get(id);
+            if (!target || !initial) return [];
+
+            const offsetX = target.left - left;
+            const offsetY = target.top - top;
+            return [initial.animate(
+                [
+                    { transform: "translate(-50%, -50%) scale(1)" },
+                    {
+                        transform: `translate(${offsetX}px, ${offsetY}px) translate(-50%, -50%) scale(0.9)`,
+                    },
+                ],
+                {
+                    duration: navigationFlightDuration,
+                    easing: "cubic-bezier(0.16, 1, 0.3, 1)",
+                    fill: "forwards",
+                },
+            )];
+        });
+
+        const timer = window.setTimeout(() => {
+            setFlyingInitials([]);
+            setCompactNavExpanded(true);
+        }, navigationFlightDuration);
+        return () => {
+            window.clearTimeout(timer);
+            animations.forEach((animation) => animation.cancel());
+        };
+    }, [flyingInitials, sidebarCollapsed]);
+
+    function toggleTheme(event: MouseEvent<HTMLButtonElement>) {
+        const nextTheme = theme === "dark" ? "light" : "dark";
+        const bounds = event.currentTarget.getBoundingClientRect();
+        const originX = event.clientX || bounds.left + bounds.width / 2;
+        const originY = event.clientY || bounds.top + bounds.height / 2;
+        const root = document.documentElement;
+        root.style.setProperty("--theme-wipe-x", `${originX}px`);
+        root.style.setProperty("--theme-wipe-y", `${originY}px`);
+
+        const updateTheme = () => {
+            root.dataset.theme = nextTheme;
+            setTheme(nextTheme);
+        };
+        const transitionDocument = document as Document & {
+            startViewTransition?: (update: () => void) => {
+                finished: Promise<void>;
+            };
+        };
+
+        if (
+            !window.matchMedia("(prefers-reduced-motion: reduce)").matches
+            && transitionDocument.startViewTransition
+        ) {
+            root.classList.add("theme-view-transition");
+            const transition = transitionDocument.startViewTransition(updateTheme);
+            void transition.finished.then(
+                () => root.classList.remove("theme-view-transition"),
+                () => root.classList.remove("theme-view-transition"),
+            );
+        } else {
+            updateTheme();
+        }
+    }
+
+    function transitionSidebar(nextCollapsed: boolean) {
+        if (!nextCollapsed) {
+            setFlyingInitials([]);
+            setCompactNavExpanded(false);
+            setBrandAnimating(
+                !window.matchMedia("(prefers-reduced-motion: reduce)").matches,
+            );
+            setSidebarCollapsed(false);
+            return;
+        }
+
+        const links = navigationRef.current?.querySelectorAll<HTMLElement>(
+            "[data-sidebar-flight]",
+        );
+        const flights = links
+            ? navigation.flatMap(({ id, shortLabel }) => {
+                const source = Array.from(links).find((link) => link.dataset.sidebarFlight === id);
+                const bounds = source?.getBoundingClientRect();
+                return bounds ? [{
+                    id,
+                    label: shortLabel,
+                    left: bounds.left + bounds.width / 2,
+                    top: bounds.top + bounds.height / 2,
+                }] : [];
+            })
+            : [];
+        const prefersReducedMotion = window.matchMedia(
+            "(prefers-reduced-motion: reduce)",
+        ).matches;
+
+        setBrandAnimating(!prefersReducedMotion);
+        setFlyingInitials(prefersReducedMotion ? [] : flights);
+        setCompactNavExpanded(prefersReducedMotion || flights.length === 0);
+        setSidebarCollapsed(true);
+    }
+
+    return (
+        <div
+            className="app-layout"
+            onPointerMove={moveCursorGlow}
+            onPointerLeave={hideCursorGlow}
+        >
+            <span className="cursor-glow" ref={cursorGlowRef} aria-hidden="true" />
+            <aside
+                className={`sidebar ${sidebarCollapsed ? "sidebar--collapsed" : ""}`}
+                aria-hidden={sidebarCollapsed}
+            >
+                <div className="sidebar-header">
+                    <Link
+                        className={`brand ${brandAnimating ? "brand--animating" : ""}`}
+                        to="/"
+                        aria-label="BriefReady home"
+                    >
+                        <span className="brand-logo-shell">
+                            <span className="brand-logo-animation" aria-hidden="true">
+                                <img
+                                    className="brand-logo-piece brand-logo-piece--word"
+                                    src={`/briefready-logo-${theme}-word-hires.png`}
+                                    alt=""
+                                />
+                                <img
+                                    className="brand-logo-piece brand-logo-piece--tagline"
+                                    src={`/briefready-logo-${theme}-tagline-hires.png`}
+                                    alt=""
+                                />
+                            </span>
+                            <img
+                                className="brand-logo-compact"
+                                src="/briefready-logo.png"
+                                alt=""
+                                aria-hidden="true"
+                            />
+                        </span>
+                    </Link>
+                    <button
+                        className="sidebar-toggle"
+                        type="button"
+                        aria-label="Close sidebar"
+                        title="Close sidebar"
+                        onClick={() => transitionSidebar(true)}
+                    >
+                        <PanelLeftClose size={18} />
+                    </button>
+                </div>
+
+                <Magnetic className="new-project-magnetic">
+                    <Link className="new-project-button" to="/brief">
+                        <Plus size={18} />
+                        <span>New project</span>
+                    </Link>
+                </Magnetic>
+
+                <nav className="sidebar-nav" ref={navigationRef}>
+                    <NavLink
+                        data-sidebar-flight="overview"
+                        to="/"
+                        end
+                        className={({ isActive }) => `nav-link ${isActive ? "active" : ""}`}
+                    >
+                        <LayoutDashboard size={18} />
+                        <span className="sidebar-nav-label">Overview</span>
+                    </NavLink>
+                    <button
+                        data-sidebar-flight="intelligence"
+                        type="button"
+                        className={`nav-link sidebar-intelligence-trigger ${intelligenceOpen ? "active" : ""}`}
+                        aria-expanded={intelligenceOpen}
+                        onClick={() => setIntelligenceOpen((open) => !open)}
+                    >
+                        <Network size={18} />
+                        <span className="sidebar-nav-label">Intelligence</span>
+                        <ChevronDown className="sidebar-chevron" size={15} />
+                    </button>
+                    {intelligenceOpen && <div className="sidebar-intelligence-links">
+                        {intelligence.map(({ label, path, icon: Icon }) => (
+                            <NavLink
+                                key={path}
+                                to={`${path}${projectId ? `?projectId=${projectId}` : ""}`}
+                                className={({ isActive }) => `nav-link sidebar-intelligence-link ${isActive ? "active" : ""}`}
+                            >
+                                <Icon size={16} />
+                                <span>{label}</span>
+                            </NavLink>
+                        ))}
+                    </div>}
+                    <NavLink
+                        data-sidebar-flight="history"
+                        to="/history"
+                        className={({ isActive }) => `nav-link ${isActive ? "active" : ""}`}
+                    >
+                        <History size={18} />
+                        <span className="sidebar-nav-label">Brief History</span>
+                    </NavLink>
+                    <Link className="nav-link sidebar-team-link" to={`/team?projectId=${projectId}`}>
+                        <Users size={18} />
+                        <span className="sidebar-nav-label">Team &amp; Access</span>
+                    </Link>
+                </nav>
+
+                <footer className="sidebar-footer">
+                    <div className="sidebar-signature">
+                        <div className="sidebar-signature-art" aria-hidden="true">
+                            <span className="sidebar-signature-glow" />
+                            <svg viewBox="0 0 88 88" focusable="false">
+                                <circle
+                                    className="sidebar-signature-orbit"
+                                    cx="44"
+                                    cy="44"
+                                    r="31"
+                                />
+                                <g className="sidebar-signature-particles">
+                                    <circle cx="44" cy="8" r="2.2" />
+                                    <circle cx="76" cy="54" r="1.8" />
+                                    <circle cx="13" cy="30" r="1.6" />
+                                </g>
+                                <path
+                                    className="sidebar-signature-star"
+                                    d="M44 21 48.5 39.5 67 44 48.5 48.5 44 67 39.5 48.5 21 44 39.5 39.5Z"
+                                />
+                            </svg>
+                        </div>
+                        <p className="sidebar-signature-tagline">
+                            <span aria-hidden="true">✦ </span>Clarity before commitment.
+                        </p>
+                        <p className="sidebar-signature-support">
+                            Built for better beginnings.
+                        </p>
+                        <p className="sidebar-signature-credit">BRIEFREADY · 2026</p>
+                    </div>
+
+                    <section className="sidebar-disclaimer" aria-labelledby="sidebar-disclaimer-title">
+                        <h2 id="sidebar-disclaimer-title">
+                            <Info size={14} aria-hidden="true" />
+                            <span>A quick note</span>
+                        </h2>
+                        <p>
+                            AI can be incomplete or inaccurate. Verify key details before deciding.
+                        </p>
+                    </section>
+                </footer>
+
+            </aside>
+
+            <div className="main-area">
+                <header className="topbar">
+                    {sidebarCollapsed && (
+                            <button
+                                className="sidebar-reopen"
+                                type="button"
+                                aria-label="Open sidebar"
+                                title="Open sidebar"
+                                onClick={() => transitionSidebar(false)}
+                            >
+                                <PanelLeftOpen size={18} />
+                            </button>
+                    )}
+                    {sidebarCollapsed && <>
+                        <Link
+                            className={`brand topbar-brand ${brandAnimating ? "brand--animating" : ""}`}
+                            to="/"
+                            aria-label="BriefReady home"
+                        >
+                            <span className="brand-logo-shell">
+                                <span className="brand-logo-animation" aria-hidden="true">
+                                    <img className="brand-logo-piece brand-logo-piece--word" src={`/briefready-logo-${theme}-word-hires.png`} alt="" />
+                                    <img className="brand-logo-piece brand-logo-piece--tagline" src={`/briefready-logo-${theme}-tagline-hires.png`} alt="" />
+                                </span>
+                            </span>
+                        </Link>
+                        <nav
+                            ref={topNavigationRef}
+                            className={`top-navigation ${compactNavExpanded ? "top-navigation--expanded" : ""} ${flyingInitials.length > 0 ? "top-navigation--flying" : ""}`}
+                            aria-label="Primary navigation"
+                        >
+                        <NavLink
+                            to="/"
+                            end
+                            aria-label="Overview"
+                            title="Overview"
+                            onClick={() => setTopIntelligenceOpen(false)}
+                            className={({ isActive }) => `nav-link ${isActive ? "active" : ""}`}
+                        >
+                            <span className="top-nav-initial" aria-hidden="true">O</span>
+                            <span className="top-nav-label" data-nav-target="overview">Overview</span>
+                        </NavLink>
+                        <div className={`top-nav-menu ${topIntelligenceOpen ? "top-nav-menu--open" : ""}`}>
+                            <button className="nav-link" type="button" aria-label="Intelligence" title="Intelligence" aria-expanded={topIntelligenceOpen} onClick={() => setTopIntelligenceOpen((open) => !open)}>
+                                <span className="top-nav-initial" aria-hidden="true">I</span>
+                                <span className="top-nav-label" data-nav-target="intelligence">Intelligence</span>
+                                <ChevronDown size={14} />
+                            </button>
+                            <div className="top-nav-dropdown">
+                                {intelligence.map(({ label, path }) => (
+                                    <NavLink key={path} to={`${path}${projectId ? `?projectId=${projectId}` : ""}`} onClick={() => setTopIntelligenceOpen(false)}>{label}</NavLink>
+                                ))}
+                            </div>
+                        </div>
+                        <NavLink
+                            to="/history"
+                            aria-label="Brief History"
+                            title="Brief History"
+                            onClick={() => setTopIntelligenceOpen(false)}
+                            className={({ isActive }) => `nav-link ${isActive ? "active" : ""}`}
+                        >
+                            <span className="top-nav-initial" aria-hidden="true">BH</span>
+                            <span className="top-nav-label" data-nav-target="history">Brief History</span>
+                        </NavLink>
+                        </nav>
+                    </>}
+                    {flyingInitials.length > 0 && (
+                        <div className="navigation-flight-layer" ref={navigationFlightRef} aria-hidden="true">
+                            {flyingInitials.map((initial) => <span className="navigation-flight-initial" key={initial.id} data-nav-flight={initial.id} style={{ left: initial.left, top: initial.top }}>{initial.label}</span>)}
+                        </div>
+                    )}
+                    <div className="topbar-actions">
+                        {sidebarCollapsed && projects.length > 0 && <select className="topbar-project-switcher" aria-label="Switch project" value={projectId} onChange={(event) => setParams({ projectId: event.target.value }, { replace: true })}>
+                            {projects.map((project) => <option key={project.id} value={project.id}>{project.name}</option>)}
+                        </select>}
+                        <button className="team-avatar-stack" type="button" title="Team & Access" aria-label="Team & Access" onClick={() => navigate(`/team?projectId=${projectId}`)}>
+                            {members.slice(0, 3).map((member) => <span className="team-avatar-stack__avatar" key={member.userId}>{(member.displayName || member.email).slice(0, 1).toUpperCase()}</span>)}
+                            {members.length > 3 && <span className="team-avatar-stack__more">+{members.length - 3}</span>}
+                            {members.length === 0 && <Users size={17} />}
+                        </button>
+                        <button
+                            className="theme-toggle"
+                            type="button"
+                            aria-label={`Switch to ${theme === "dark" ? "light" : "dark"} mode`}
+                            aria-pressed={theme === "dark"}
+                            title={`Switch to ${theme === "dark" ? "light" : "dark"} mode`}
+                            onClick={toggleTheme}
+                        >
+                            <span className="theme-toggle__track" aria-hidden="true">
+                                <span className="theme-toggle__thumb">
+                                    {theme === "dark"
+                                        ? <MoonStars size={15} weight="duotone" />
+                                        : <Sun size={15} weight="duotone" />}
+                                </span>
+                            </span>
+                            <span className="theme-toggle__label">
+                                {theme === "dark" ? "Dark mode" : "Light mode"}
+                            </span>
+                        </button>
+                        <button className="topbar-logout" type="button" aria-label="Sign out" title="Sign out" onClick={() => void logout().finally(() => navigate("/login", { replace: true }))}>
+                            <LogOut size={16} />
+                        </button>
+                    </div>
+                </header>
+
+                <main className="page-content">
+                    <Outlet />
+                </main>
+            </div>
+        </div>
+    );
+}
+
 export default AppLayout;

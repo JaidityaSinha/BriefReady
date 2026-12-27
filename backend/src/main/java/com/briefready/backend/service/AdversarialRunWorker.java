@@ -3,6 +3,8 @@ package com.briefready.backend.service;
 import com.briefready.backend.dto.request.AdversarialBriefAiRequestDTO;
 import com.briefready.backend.dto.response.AdversarialAiResponseDTO;
 import com.briefready.backend.repository.RequirementRepository;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.scheduling.annotation.Async;
 import org.springframework.stereotype.Service;
 import tools.jackson.databind.ObjectMapper;
@@ -12,6 +14,7 @@ import java.util.concurrent.CompletableFuture;
 
 @Service
 public class AdversarialRunWorker {
+    private static final Logger logger = LoggerFactory.getLogger(AdversarialRunWorker.class);
     private final AdversarialRunStateService state;
     private final AiServiceClient ai;
     private final AdversarialIntegrityService integrity;
@@ -71,6 +74,7 @@ public class AdversarialRunWorker {
                 throw new IllegalArgumentException("Analyst response attribution mismatch");
             state.completeAnalyst(runId, analyst, validated.findings(), response.findings());
         } catch (Exception exception) {
+            logger.warn("Adversarial analyst {} failed for run {}", analyst, runId, exception);
             state.failAnalyst(runId, analyst, "Analyst execution failed; retry is available.");
         }
     }

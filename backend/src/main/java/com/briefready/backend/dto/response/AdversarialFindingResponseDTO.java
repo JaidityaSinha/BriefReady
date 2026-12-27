@@ -23,5 +23,8 @@ public record AdversarialFindingResponseDTO(
         List<String> openQuestions,
         String suggestedMitigation,
         AdversarialReviewStatus reviewStatus,
+        String resolution,
+        List<String> analysts,
+        List<String> originalOutputs,
         LocalDateTime createdAt) {
 }

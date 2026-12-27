@@ -163,6 +163,10 @@ Every effective requirement edit, approval change, clarification answer/resoluti
 | POST | `/api/v1/projects/{projectId}/adversarial/runs` | Start an asynchronous analysis and receive a `PENDING` run |
 | GET | `/api/v1/projects/{projectId}/adversarial/runs` | List historical run status and hashes |
 | GET | `/api/v1/projects/{projectId}/adversarial/runs/{runId}` | Poll status and read its immutable snapshot and persisted findings |
+| POST | `/api/v1/projects/{projectId}/adversarial/runs/{runId}/analysts/{analyst}/retry` | Retry only the named failed analyst |
+| POST | `/api/v1/projects/{projectId}/adversarial/runs/{runId}/findings/{findingId}/review` | Record a human review, resolution, or severity and likelihood override |
+| GET | `/api/v1/projects/{projectId}/adversarial/runs/{runId}/findings/{findingId}/review-history` | Read append-only human review events |
+| GET | `/api/v1/projects/{projectId}/adversarial/runs/{runId}/graph` | Read nodes and edges for this historical run's Adversarial Graph |
 
 Only one `PENDING` or `RUNNING` analysis can exist per project. Each run stores
 its context snapshot, SHA-256 content hash, brief version reference, original

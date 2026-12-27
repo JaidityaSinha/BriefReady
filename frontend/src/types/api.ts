@@ -6,6 +6,72 @@ export interface ProjectSummary {
     updatedAt: string;
 }
 
+export type AdversarialAnalystStatus = "PENDING" | "RUNNING" | "COMPLETED" | "FAILED";
+export type AdversarialRunStatus = "PENDING" | "RUNNING" | "COMPLETED" | "PARTIALLY_COMPLETED" | "FAILED";
+export type AdversarialReviewStatus = "PENDING" | "ACCEPTED" | "REJECTED" | "ADDRESSED";
+export interface AdversarialAnalystExecution {
+    analyst: string;
+    status: AdversarialAnalystStatus;
+    attempts: number;
+    failureMessage: string | null;
+    retryHistory: string;
+    startedAt: string | null;
+    completedAt: string | null;
+}
+export interface AdversarialFinding {
+    id: string;
+    runId: string;
+    analyst: string;
+    analysts: string[];
+    title: string;
+    failureScenario: string;
+    affectedRequirementIds: string[];
+    evidence: string[];
+    severity: "LOW" | "MEDIUM" | "HIGH";
+    likelihood: "LOW" | "MEDIUM" | "HIGH";
+    confidence: number;
+    priority: "LOW" | "MEDIUM" | "HIGH" | "CRITICAL";
+    riskBasis: string;
+    assumptions: string[];
+    openQuestions: string[];
+    suggestedMitigation: string;
+    reviewStatus: AdversarialReviewStatus;
+    resolution: string | null;
+    originalOutputs: string[];
+    createdAt: string;
+}
+export interface AdversarialRun {
+    id: string;
+    projectId: string;
+    status: AdversarialRunStatus;
+    contentHash: string;
+    createdAt: string;
+    startedAt: string | null;
+    completedAt: string | null;
+    failureMessage: string | null;
+    analysts: AdversarialAnalystExecution[];
+    findings: AdversarialFinding[];
+}
+export interface AdversarialGraphNode {
+    id: string;
+    type: "REQUIREMENT" | "ANALYST" | "FINDING" | "EVIDENCE" | "MITIGATION";
+    label: string;
+    data: Record<string, unknown>;
+}
+export interface AdversarialGraphEdge {
+    id: string;
+    source: string;
+    target: string;
+    relationshipType: "AFFECTS" | "IDENTIFIED_BY" | "SUPPORTED_BY" | "MITIGATED_BY" | "RELATED_TO";
+    reason: string | null;
+}
+export interface AdversarialGraph {
+    projectId: string;
+    runId: string;
+    nodes: AdversarialGraphNode[];
+    edges: AdversarialGraphEdge[];
+}
+
 export interface ProjectDashboardItem {
     id: string;
     name: string;

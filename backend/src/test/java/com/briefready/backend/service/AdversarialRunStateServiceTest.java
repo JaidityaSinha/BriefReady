@@ -3,8 +3,11 @@ package com.briefready.backend.service;
 import com.briefready.backend.dto.response.AdversarialAiFindingDTO;
 import com.briefready.backend.entity.AdversarialRun;
 import com.briefready.backend.enums.AdversarialRunStatus;
+import com.briefready.backend.entity.AdversarialAnalystExecution;
+import com.briefready.backend.enums.AdversarialAnalystStatus;
 import com.briefready.backend.repository.AdversarialFindingRepository;
 import com.briefready.backend.repository.AdversarialRunRepository;
+import com.briefready.backend.repository.AdversarialAnalystExecutionRepository;
 import org.junit.jupiter.api.Test;
 import tools.jackson.databind.ObjectMapper;
 
@@ -18,6 +21,27 @@ import static org.mockito.Mockito.*;
 
 class AdversarialRunStateServiceTest {
     @Test
+    void oneFailedAnalystProducesPartialCompletionAndRetryHistory() {
+        UUID runId = UUID.randomUUID();
+        AdversarialRun run = AdversarialRun.builder().id(runId).status(AdversarialRunStatus.RUNNING).build();
+        AdversarialRunRepository runs = mock(AdversarialRunRepository.class);
+        AdversarialAnalystExecutionRepository analysts = mock(AdversarialAnalystExecutionRepository.class);
+        when(runs.findById(runId)).thenReturn(Optional.of(run));
+        when(analysts.findByRunIdOrderByAnalystAsc(runId)).thenReturn(List.of(
+                execution("EDGE_CASE", AdversarialAnalystStatus.COMPLETED),
+                execution("SECURITY", AdversarialAnalystStatus.COMPLETED),
+                execution("FAILURE", AdversarialAnalystStatus.FAILED),
+                execution("FEASIBILITY", AdversarialAnalystStatus.COMPLETED)));
+        var state = new AdversarialRunStateService(runs, mock(AdversarialFindingRepository.class),
+                new ObjectMapper(), analysts);
+
+        state.finalizeRun(runId);
+
+        assertEquals(AdversarialRunStatus.PARTIALLY_COMPLETED, run.getStatus());
+        assertNotNull(run.getCompletedAt());
+    }
+
+    @Test
     void completionPersistsNormalizedFindingAndOriginalAiOutput() {
         UUID runId = UUID.randomUUID();
         AdversarialRun run = AdversarialRun.builder().id(runId)
@@ -27,7 +51,7 @@ class AdversarialRunStateServiceTest {
         when(runs.findById(runId)).thenReturn(Optional.of(run));
         AdversarialAiFindingDTO normalized = finding("MEDIUM");
         AdversarialAiFindingDTO original = finding("CRITICAL");
-        var state = new AdversarialRunStateService(runs, findings, new ObjectMapper());
+        var state = new AdversarialRunStateService(runs, findings, new ObjectMapper(), mock(AdversarialAnalystExecutionRepository.class));
 
         state.complete(runId, List.of(normalized), List.of(original));
 
@@ -49,7 +73,7 @@ class AdversarialRunStateServiceTest {
         AdversarialFindingRepository findings = mock(AdversarialFindingRepository.class);
         when(runs.findById(runId)).thenReturn(Optional.of(run));
 
-        new AdversarialRunStateService(runs, findings, new ObjectMapper()).fail(runId);
+        new AdversarialRunStateService(runs, findings, new ObjectMapper(), mock(AdversarialAnalystExecutionRepository.class)).fail(runId);
 
         assertEquals(AdversarialRunStatus.FAILED, run.getStatus());
         assertNotNull(run.getCompletedAt());
@@ -62,5 +86,9 @@ class AdversarialRunStateServiceTest {
                 "A user can access another account.", List.of(), List.of("Sign in securely."),
                 "HIGH", "LOW", 0.7, priority, "CONDITIONAL", List.of(), List.of(),
                 "Use per-project access control.", "OPEN");
+    }
+
+    private AdversarialAnalystExecution execution(String name, AdversarialAnalystStatus status) {
+        return AdversarialAnalystExecution.builder().analyst(name).status(status).attempts(1).retryHistory("[]").build();
     }
 }

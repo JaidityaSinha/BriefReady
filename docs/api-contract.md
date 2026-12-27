@@ -301,6 +301,22 @@ reasoning alongside the actor and resolution timestamp.
 
 ### Adversarial analysis integration
 
+Spring Boot executes the Edge-case, Security, Failure, and Feasibility analysts
+as independent requests. Each analyst has an independently persisted status,
+attempt count, failure message, and retry history. Successful findings remain
+available when another analyst fails; only failed analysts can be retried.
+
+Correlation uses shared requirement IDs and semantic embeddings to find
+candidates, then asks FastAPI to recommend `DUPLICATE`, `RELATED`, or
+`INDEPENDENT`. Spring validates and persists those relationships. Duplicate
+findings retain each analyst's attribution and original output on a canonical
+finding. Review events are append-only; addressing a finding requires a human
+resolution and never edits the brief automatically.
+
+The dedicated Adversarial Graph is scoped to one immutable run. Its evidence
+nodes contain exact source excerpts; AI reasoning is labeled separately in the
+finding inspector.
+
 The Spring Boot service calls FastAPI `POST /api/v1/adversarial/analyze` with
 `{ "brief": <immutable project context snapshot> }`. FastAPI returns structured
 findings; Spring Boot validates requirement IDs, evidence, severity, likelihood,

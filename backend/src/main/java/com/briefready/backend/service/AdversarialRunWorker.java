@@ -8,6 +8,7 @@ import org.springframework.stereotype.Service;
 import tools.jackson.databind.ObjectMapper;
 
 import java.util.*;
+import java.util.concurrent.CompletableFuture;
 
 @Service
 public class AdversarialRunWorker {
@@ -15,30 +16,62 @@ public class AdversarialRunWorker {
     private final AiServiceClient ai;
     private final AdversarialIntegrityService integrity;
     private final ObjectMapper mapper;
+    private final AdversarialFindingCorrelationService correlation;
 
     public AdversarialRunWorker(AdversarialRunStateService state, AiServiceClient ai,
-            AdversarialIntegrityService integrity, ObjectMapper mapper) {
+            AdversarialIntegrityService integrity, ObjectMapper mapper,
+            AdversarialFindingCorrelationService correlation) {
         this.state = state;
         this.ai = ai;
         this.integrity = integrity;
         this.mapper = mapper;
+        this.correlation = correlation;
     }
 
     @Async
     @SuppressWarnings("unchecked")
     public void execute(UUID runId) {
+        String content = state.markRunning(runId);
+        if (content == null) return;
+        List<CompletableFuture<Void>> tasks = List.of("EDGE_CASE", "SECURITY", "FAILURE", "FEASIBILITY")
+                .stream().map(analyst -> CompletableFuture.runAsync(() -> executeAnalyst(runId, content, analyst, false)))
+                .toList();
+        CompletableFuture.allOf(tasks.toArray(CompletableFuture[]::new)).join();
+        state.finalizeRun(runId);
+        correlation.correlate(runId);
+    }
+
+    @Async
+    public void retry(UUID runId, String analyst) {
+        String content = state.analystStarted(runId, analyst, true);
+        if (content == null) return;
+        executeAnalyst(runId, content, analyst, true);
+        state.finalizeRun(runId);
+        correlation.correlate(runId);
+    }
+
+    @Async
+    public void retryPrepared(UUID runId, String analyst, String snapshot) {
+        executeAnalyst(runId, snapshot, analyst, true);
+        state.finalizeRun(runId);
+        correlation.correlate(runId);
+    }
+
+    @SuppressWarnings("unchecked")
+    private void executeAnalyst(UUID runId, String content, String analyst, boolean retry) {
         try {
-            String content = state.markRunning(runId);
-            if (content == null) return;
+            if (!retry && state.analystStarted(runId, analyst, false) == null) return;
             Map<String, Object> snapshot = mapper.readValue(content, Map.class);
             Set<UUID> requirementIds = requirementIds(snapshot);
             Set<String> contextText = collectText(snapshot);
             AdversarialAiResponseDTO response = ai.analyzeAdversarialBrief(
-                    new AdversarialBriefAiRequestDTO(snapshot));
+                    new AdversarialBriefAiRequestDTO(snapshot, analyst));
             AdversarialAiResponseDTO validated = integrity.validate(response, requirementIds, contextText);
-            state.complete(runId, validated.findings(), response.findings());
+            if (validated.findings().stream().anyMatch(item -> !analyst.equals(item.analyst())))
+                throw new IllegalArgumentException("Analyst response attribution mismatch");
+            state.completeAnalyst(runId, analyst, validated.findings(), response.findings());
         } catch (Exception exception) {
-            state.fail(runId);
+            state.failAnalyst(runId, analyst, "Analyst execution failed; retry is available.");
         }
     }
 

@@ -68,7 +68,7 @@ def _is_duplicate(finding, existing_findings):
             return True
     return False
 
-def analyze_adversarial_brief(brief: Dict[str, Any]):
+def analyze_adversarial_brief(brief: Dict[str, Any], analyst: str | None = None):
     if not isinstance(brief, dict):
         raise ValueError("Brief must be a JSON object.")
     requirements = brief.get("requirements", [])
@@ -80,6 +80,17 @@ def analyze_adversarial_brief(brief: Dict[str, Any]):
     if not requirements and not overview.strip():
         raise ValueError("Project brief cannot be empty.")
 
+    perspective_text = {
+        "EDGE_CASE": "Identify unusual inputs, boundary conditions, concurrency, and missing acceptance criteria.",
+        "SECURITY": "Identify authentication, authorization, privacy, abuse, and data exposure risks. Do not assume an unmentioned control is absent.",
+        "FAILURE": "Identify outages, partial operations, retry problems, data loss, and unexpected behavior.",
+        "FEASIBILITY": "Identify unsupported assumptions, dependencies, constraints, and unrealistic requirements.",
+    }
+    analyst_instructions = (
+        f"Analyze only the {analyst} perspective: {perspective_text[analyst]} Return findings attributed only to {analyst}."
+        if analyst else
+        "Analyze using exactly FOUR independent perspectives: EDGE_CASE, SECURITY, FAILURE, and FEASIBILITY."
+    )
     prompt = f"""
 You are BriefReady's Adversarial Brief Testing Engine.
 
@@ -93,14 +104,14 @@ PROJECT BRIEF:
 
 {json.dumps(brief, ensure_ascii=False)}
 
-Analyze using exactly FOUR independent perspectives.
+{analyst_instructions}
 
-1. EDGE_CASE
+EDGE_CASE
 Identify unexpected inputs, invalid inputs, empty states,
 duplicate actions, simultaneous user actions and boundary
 conditions.
 
-2. SECURITY
+SECURITY
 Identify unauthorized access, weak authentication,
 authorization gaps, users accessing other users' data,
 unauthorized modifications, personal information exposure,
@@ -115,7 +126,7 @@ Identify network failures, database failures, external
 service failures, payment failures, timeouts, retry problems,
 partial operation failures and inconsistent application state.
 
-4. FEASIBILITY
+FEASIBILITY
 Identify unrealistic expectations, contradictory requirements,
 missing technical decisions, implementation limitations
 and difficult dependencies.
@@ -128,7 +139,7 @@ or an assumption that has not been confirmed.
 UNSPECIFIED:
 An important project decision or requirement is missing.
 ANALYSIS RULES:
-1. Examine every requirement across all four perspectives.
+1. Examine every requirement across the requested perspective only when one is specified.
 2. Generate only meaningful risks connected to the brief.
 3. Do not invent technologies, integrations, architecture,
 user roles or requirements.
@@ -191,6 +202,8 @@ Do not invent findings to reach a target number.
         if not isinstance(finding, dict):
             continue
         if finding.get("analyst") not in ANALYSTS:
+            continue
+        if analyst and finding.get("analyst") != analyst:
             continue
         title = finding.get("title", "").strip()
         scenario = finding.get("failureScenario", "").strip()
@@ -259,3 +272,56 @@ Do not invent findings to reach a target number.
         result
     )
     return validated_result.model_dump()
+
+
+def correlate_adversarial_findings(findings):
+    if not isinstance(findings, list):
+        raise ValueError("Findings must be a list.")
+    if len(findings) < 2:
+        return {"relationships": []}
+    from services.scope_drift_matching import _embedding_model
+
+    clean = [item for item in findings if isinstance(item, dict) and item.get("id") and item.get("failureScenario")]
+    if len(clean) < 2:
+        return {"relationships": []}
+    texts = [f"{item.get('title', '')}. {item['failureScenario']}" for item in clean]
+    vectors = [list(map(float, row)) for row in _embedding_model().embed(texts)]
+
+    def cosine(left, right):
+        left_norm = sum(value * value for value in left) ** 0.5
+        right_norm = sum(value * value for value in right) ** 0.5
+        if not left_norm or not right_norm:
+            return 0.0
+        return sum(a * b for a, b in zip(left, right)) / (left_norm * right_norm)
+
+    pairs = []
+    for left_index in range(len(clean)):
+        for right_index in range(left_index + 1, len(clean)):
+            left, right = clean[left_index], clean[right_index]
+            left_ids = set(left.get("affectedRequirementIds", []))
+            right_ids = set(right.get("affectedRequirementIds", []))
+            similarity = cosine(vectors[left_index], vectors[right_index])
+            if left_ids.intersection(right_ids) or similarity >= 0.72:
+                pairs.append({"leftId": str(left["id"]), "rightId": str(right["id"]),
+                    "left": left, "right": right, "similarity": round(similarity, 4)})
+    if not pairs:
+        return {"relationships": []}
+    prompt = f"""Classify each candidate finding pair as DUPLICATE, RELATED, or INDEPENDENT.
+DUPLICATE means the same underlying issue and consequence. RELATED means distinct consequences or mechanisms connected to a shared concern. INDEPENDENT means they are separate issues.
+Do not merge related but distinct risks. Return JSON with a relationships array containing leftId, rightId, type, and a concise reason. Use only the candidate IDs.
+CANDIDATES: {json.dumps(pairs, ensure_ascii=False)}"""
+    response = client.chat.completions.create(model=MODEL_NAME,
+        messages=[{"role": "user", "content": prompt}], temperature=0,
+        response_format={"type": "json_object"})
+    content = response.choices[0].message.content
+    result = json.loads(content or "{}")
+    allowed = {(pair["leftId"], pair["rightId"]) for pair in pairs}
+    relationships = []
+    for item in result.get("relationships", []):
+        ids = (str(item.get("leftId")), str(item.get("rightId")))
+        kind = item.get("type")
+        if ids not in allowed or kind not in {"DUPLICATE", "RELATED", "INDEPENDENT"}:
+            continue
+        relationships.append({"leftId": ids[0], "rightId": ids[1], "type": kind,
+            "reason": str(item.get("reason", ""))[:500]})
+    return {"relationships": relationships}

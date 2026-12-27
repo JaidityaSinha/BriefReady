@@ -1,6 +1,12 @@
 package com.briefready.backend.controller;
 
 import com.briefready.backend.dto.response.AdversarialRunResponseDTO;
+import com.briefready.backend.dto.request.AdversarialFindingReviewRequest;
+import com.briefready.backend.dto.response.AdversarialFindingResponseDTO;
+import com.briefready.backend.dto.response.AdversarialFindingReviewEventDTO;
+import com.briefready.backend.dto.response.AdversarialGraphResponseDTO;
+import com.briefready.backend.service.AdversarialGraphService;
+import com.briefready.backend.service.AdversarialFindingReviewService;
 import com.briefready.backend.security.AuthenticatedUser;
 import com.briefready.backend.service.AdversarialRunService;
 import com.briefready.backend.service.ProjectAuthorizationService;
@@ -17,11 +23,16 @@ import java.util.UUID;
 public class AdversarialRunController {
     private final AdversarialRunService runs;
     private final ProjectAuthorizationService authorization;
+    private final AdversarialFindingReviewService review;
+    private final AdversarialGraphService graph;
 
     public AdversarialRunController(AdversarialRunService runs,
-            ProjectAuthorizationService authorization) {
+            ProjectAuthorizationService authorization, AdversarialFindingReviewService review,
+            AdversarialGraphService graph) {
         this.runs = runs;
         this.authorization = authorization;
+        this.review = review;
+        this.graph = graph;
     }
 
     @PostMapping
@@ -43,5 +54,33 @@ public class AdversarialRunController {
             @PathVariable UUID runId, @AuthenticationPrincipal AuthenticatedUser user) {
         authorization.requireMember(user, projectId);
         return runs.get(projectId, runId);
+    }
+
+    @PostMapping("/{runId}/analysts/{analyst}/retry")
+    public ResponseEntity<Void> retry(@PathVariable UUID projectId, @PathVariable UUID runId,
+            @PathVariable String analyst, @AuthenticationPrincipal AuthenticatedUser user) {
+        authorization.requireParticipant(user, projectId);
+        runs.retry(projectId, runId, analyst.toUpperCase(java.util.Locale.ROOT));
+        return ResponseEntity.accepted().build();
+    }
+
+    @PostMapping("/{runId}/findings/{findingId}/review")
+    public AdversarialFindingResponseDTO review(@PathVariable UUID projectId, @PathVariable UUID runId,
+            @PathVariable UUID findingId, @RequestBody @jakarta.validation.Valid AdversarialFindingReviewRequest request,
+            @AuthenticationPrincipal AuthenticatedUser user) {
+        authorization.requireParticipant(user, projectId);
+        return review.review(projectId,runId,findingId,request,user);
+    }
+
+    @GetMapping("/{runId}/findings/{findingId}/review-history")
+    public List<AdversarialFindingReviewEventDTO> reviewHistory(@PathVariable UUID projectId,@PathVariable UUID runId,
+            @PathVariable UUID findingId,@AuthenticationPrincipal AuthenticatedUser user){
+        authorization.requireMember(user,projectId); return review.history(projectId,runId,findingId);
+    }
+
+    @GetMapping("/{runId}/graph")
+    public AdversarialGraphResponseDTO graph(@PathVariable UUID projectId,@PathVariable UUID runId,
+            @AuthenticationPrincipal AuthenticatedUser user){
+        authorization.requireMember(user,projectId); return graph.get(projectId,runId);
     }
 }

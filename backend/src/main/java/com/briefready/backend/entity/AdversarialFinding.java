@@ -70,6 +70,16 @@ public class AdversarialFinding {
     @Column(nullable = false, columnDefinition = "TEXT")
     private String originalOutput;
 
+    @Column(nullable=false, columnDefinition="TEXT")
+    @Builder.Default
+    private String analysts = "[]";
+
+    @Column(columnDefinition="TEXT")
+    private String resolution;
+
+    @Column(name="merged_into_finding_id")
+    private UUID mergedIntoFindingId;
+
     @Enumerated(EnumType.STRING)
     @Column(nullable = false, length = 16)
     private AdversarialReviewStatus reviewStatus;

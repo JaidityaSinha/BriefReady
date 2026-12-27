@@ -49,4 +49,11 @@ public class AiServiceClient {
                 .retrieve()
                 .body(AdversarialAiResponseDTO.class);
     }
+
+    public com.briefready.backend.dto.response.AdversarialCorrelationResponseDTO correlateAdversarialFindings(
+            com.briefready.backend.dto.request.AdversarialCorrelationRequestDTO request) {
+        return aiRestClient.post().uri("/api/v1/adversarial/correlate")
+                .contentType(MediaType.APPLICATION_JSON).body(request)
+                .retrieve().body(com.briefready.backend.dto.response.AdversarialCorrelationResponseDTO.class);
+    }
 }

@@ -596,6 +596,7 @@ function describeVersion(
 function ProvenanceGraphPage() {
     const [searchParams, setSearchParams] = useSearchParams();
     const projectId = searchParams.get("projectId") ?? "";
+    const targetRequirementId = searchParams.get("requirementId");
     const [projects, setProjects] = useState<ProjectSummary[]>([]);
     const [projectsLoading, setProjectsLoading] = useState(true);
     const [projectError, setProjectError] = useState<string | null>(null);
@@ -718,6 +719,12 @@ function ProvenanceGraphPage() {
 
     const treeGraph = useMemo(() => makeTreeGraph(graph), [graph]);
     const layoutNodes = useMemo(() => makeFlowNodes(treeGraph), [treeGraph]);
+
+    useEffect(() => {
+        if (!targetRequirementId) return;
+        const requirement = treeGraph.nodes.find((node) => node.type === "REQUIREMENT" && node.id === targetRequirementId);
+        if (requirement) setSelectedNodeId(requirement.id);
+    }, [targetRequirementId, treeGraph]);
 
     useEffect(() => {
         setFlowNodes(layoutNodes);

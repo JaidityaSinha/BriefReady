@@ -3,11 +3,14 @@ package com.briefready.backend.service;
 import com.briefready.backend.dto.response.AdversarialAiFindingDTO;
 import com.briefready.backend.entity.AdversarialFinding;
 import com.briefready.backend.entity.AdversarialRun;
+import com.briefready.backend.entity.AdversarialAnalystExecution;
+import com.briefready.backend.enums.AdversarialAnalystStatus;
 import com.briefready.backend.enums.AdversarialRunStatus;
 import com.briefready.backend.enums.AdversarialReviewStatus;
 import com.briefready.backend.exception.ResourceNotFoundException;
 import com.briefready.backend.repository.AdversarialFindingRepository;
 import com.briefready.backend.repository.AdversarialRunRepository;
+import com.briefready.backend.repository.AdversarialAnalystExecutionRepository;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import tools.jackson.core.JacksonException;
@@ -22,12 +25,15 @@ public class AdversarialRunStateService {
     private final AdversarialRunRepository runs;
     private final AdversarialFindingRepository findings;
     private final ObjectMapper mapper;
+    private final AdversarialAnalystExecutionRepository analysts;
 
     public AdversarialRunStateService(AdversarialRunRepository runs,
-            AdversarialFindingRepository findings, ObjectMapper mapper) {
+            AdversarialFindingRepository findings, ObjectMapper mapper,
+            AdversarialAnalystExecutionRepository analysts) {
         this.runs = runs;
         this.findings = findings;
         this.mapper = mapper;
+        this.analysts = analysts;
     }
 
     @Transactional
@@ -41,7 +47,33 @@ public class AdversarialRunStateService {
     }
 
     @Transactional
+    public String analystStarted(UUID runId, String analyst, boolean retry) {
+        AdversarialRun run = run(runId);
+        AdversarialAnalystExecution execution = analysts.findByRunIdAndAnalyst(runId, analyst)
+                .orElseThrow(() -> new ResourceNotFoundException("Analyst execution not found"));
+        if (retry && execution.getStatus() != AdversarialAnalystStatus.FAILED) return null;
+        if (!retry && execution.getStatus() != AdversarialAnalystStatus.PENDING) return null;
+        execution.setStatus(AdversarialAnalystStatus.RUNNING);
+        execution.setAttempts(execution.getAttempts() + 1);
+        execution.setStartedAt(LocalDateTime.now());
+        execution.setCompletedAt(null);
+        execution.setFailureMessage(null);
+        run.setStatus(AdversarialRunStatus.RUNNING);
+        if (run.getStartedAt() == null) run.setStartedAt(LocalDateTime.now());
+        return run.getContextSnapshot();
+    }
+
+    @Transactional
     public void complete(UUID runId, List<AdversarialAiFindingDTO> results,
+            List<AdversarialAiFindingDTO> originalResults) {
+        persistFindings(runId, results, originalResults);
+        AdversarialRun run = run(runId);
+        run.setStatus(AdversarialRunStatus.COMPLETED);
+        run.setCompletedAt(LocalDateTime.now());
+        run.setFailureMessage(null);
+    }
+
+    private void persistFindings(UUID runId, List<AdversarialAiFindingDTO> results,
             List<AdversarialAiFindingDTO> originalResults) {
         AdversarialRun run = run(runId);
         if (run.getStatus() != AdversarialRunStatus.RUNNING) return;
@@ -49,19 +81,27 @@ public class AdversarialRunStateService {
                 .collect(java.util.stream.Collectors.toMap(
                         AdversarialAiFindingDTO::tempId, item -> item, (first, ignored) -> first));
         List<AdversarialFinding> saved = results.stream().map(item -> AdversarialFinding.builder()
-                .run(run).aiTempId(item.tempId()).analyst(item.analyst()).title(item.title())
+                .run(run).aiTempId(item.analyst() + "-" + item.tempId()).analyst(item.analyst()).title(item.title())
                 .failureScenario(item.failureScenario()).severity(item.severity())
                 .likelihood(item.likelihood()).confidence(item.confidence()).priority(item.priority())
                 .riskBasis(item.riskBasis()).affectedRequirementIds(json(item.affectedRequirementIds()))
                 .evidence(json(item.evidence())).assumptions(json(item.assumptions()))
                 .openQuestions(json(item.openQuestions())).suggestedMitigation(item.suggestedMitigation())
-                .originalOutput(json(originalById.getOrDefault(item.tempId(), item)))
+                .originalOutput(json(List.of(originalById.getOrDefault(item.tempId(), item))))
+                .analysts(json(List.of(item.analyst())))
                 .reviewStatus(AdversarialReviewStatus.PENDING).build()).toList();
         findings.saveAll(saved);
-        run.setStatus(AdversarialRunStatus.COMPLETED);
-        run.setCompletedAt(LocalDateTime.now());
-        run.setFailureMessage(null);
-        runs.save(run);
+    }
+
+    @Transactional
+    public void completeAnalyst(UUID runId, String analyst, List<AdversarialAiFindingDTO> results,
+            List<AdversarialAiFindingDTO> originalResults) {
+        persistFindings(runId, results, originalResults);
+        analysts.findByRunIdAndAnalyst(runId, analyst).ifPresent(execution -> {
+            execution.setStatus(AdversarialAnalystStatus.COMPLETED);
+            execution.setCompletedAt(LocalDateTime.now());
+            execution.setFailureMessage(null);
+        });
     }
 
     @Transactional
@@ -73,6 +113,38 @@ public class AdversarialRunStateService {
         run.setCompletedAt(LocalDateTime.now());
         run.setFailureMessage("Adversarial analysis failed. Start a new run to retry.");
         runs.save(run);
+    }
+
+    @Transactional
+    public void failAnalyst(UUID runId, String analyst, String message) {
+        analysts.findByRunIdAndAnalyst(runId, analyst).ifPresent(execution -> {
+            execution.setStatus(AdversarialAnalystStatus.FAILED);
+            execution.setCompletedAt(LocalDateTime.now());
+            execution.setFailureMessage(message);
+            try {
+                var prior = mapper.readTree(execution.getRetryHistory());
+                var history = mapper.createArrayNode();
+                prior.forEach(history::add);
+                history.addObject().put("attempt", execution.getAttempts())
+                        .put("failedAt", LocalDateTime.now().toString()).put("message", message);
+                execution.setRetryHistory(mapper.writeValueAsString(history));
+            } catch (JacksonException exception) {
+                execution.setRetryHistory("[]");
+            }
+        });
+    }
+
+    @Transactional
+    public void finalizeRun(UUID runId) {
+        AdversarialRun run = run(runId);
+        List<AdversarialAnalystExecution> states = analysts.findByRunIdOrderByAnalystAsc(runId);
+        long success = states.stream().filter(item -> item.getStatus() == AdversarialAnalystStatus.COMPLETED).count();
+        long failed = states.stream().filter(item -> item.getStatus() == AdversarialAnalystStatus.FAILED).count();
+        if (success + failed < 4) return;
+        run.setStatus(success == 4 ? AdversarialRunStatus.COMPLETED
+                : success > 0 ? AdversarialRunStatus.PARTIALLY_COMPLETED : AdversarialRunStatus.FAILED);
+        run.setCompletedAt(LocalDateTime.now());
+        run.setFailureMessage(failed == 0 ? null : "One or more analysts failed; retry is available for failed analysts.");
     }
 
     private AdversarialRun run(UUID id) {

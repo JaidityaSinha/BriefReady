@@ -17,6 +17,7 @@ const ProvenanceGraphPage = lazy(() => import("./pages/ProvenanceGraphPage"));
 const ScopeDriftPage = lazy(() => import("./pages/ScopeDriftPage"));
 const ProjectBriefPage = lazy(() => import("./pages/ProjectBriefPage"));
 const BriefHistoryPage = lazy(() => import("./pages/BriefHistoryPage"));
+const AdversarialGraphPage = lazy(() => import("./pages/AdversarialGraphPage"));
 
 function RequireAuth() {
   const { user, loading } = useAuth();
@@ -69,6 +70,11 @@ function App() {
                     </Suspense>
                 }
             />
+            <Route path="/adversarial-graph" element={
+                <Suspense fallback={<p role="status">Loading adversarial graph…</p>}>
+                    <AdversarialGraphPage />
+                </Suspense>
+            } />
           </Route>
           </Route>
 

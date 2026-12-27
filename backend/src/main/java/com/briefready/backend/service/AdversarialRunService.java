@@ -3,12 +3,14 @@ package com.briefready.backend.service;
 import com.briefready.backend.dto.response.AdversarialFindingResponseDTO;
 import com.briefready.backend.dto.response.AdversarialRunResponseDTO;
 import com.briefready.backend.entity.AdversarialFinding;
+import com.briefready.backend.entity.AdversarialAnalystExecution;
 import com.briefready.backend.entity.AdversarialRun;
 import com.briefready.backend.entity.Project;
 import com.briefready.backend.enums.AdversarialRunStatus;
 import com.briefready.backend.exception.ResourceConflictException;
 import com.briefready.backend.exception.ResourceNotFoundException;
 import com.briefready.backend.repository.*;
+import com.briefready.backend.dto.response.AdversarialAnalystExecutionDTO;
 import com.briefready.backend.security.AuthenticatedUser;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -35,11 +37,14 @@ public class AdversarialRunService {
     private final AdversarialContextSnapshotService snapshots;
     private final AdversarialRunWorker worker;
     private final ObjectMapper mapper;
+    private final AdversarialAnalystExecutionRepository analystExecutions;
+    private final AdversarialRunStateService runState;
 
     public AdversarialRunService(ProjectRepository projects, UserAccountRepository users,
             AdversarialRunRepository runs, AdversarialFindingRepository findings,
             AdversarialContextSnapshotService snapshots, AdversarialRunWorker worker,
-            ObjectMapper mapper) {
+            ObjectMapper mapper, AdversarialAnalystExecutionRepository analystExecutions,
+            AdversarialRunStateService runState) {
         this.projects = projects;
         this.users = users;
         this.runs = runs;
@@ -47,6 +52,8 @@ public class AdversarialRunService {
         this.snapshots = snapshots;
         this.worker = worker;
         this.mapper = mapper;
+        this.analystExecutions = analystExecutions;
+        this.runState = runState;
     }
 
     @Transactional
@@ -62,6 +69,10 @@ public class AdversarialRunService {
                         new ResourceNotFoundException("User was not found")))
                 .briefVersion(snapshot.briefVersion()).status(AdversarialRunStatus.PENDING)
                 .contextSnapshot(snapshot.content()).contentHash(snapshot.contentHash()).build());
+        analystExecutions.saveAll(List.of("EDGE_CASE", "SECURITY", "FAILURE", "FEASIBILITY")
+                .stream().map(analyst -> AdversarialAnalystExecution.builder().run(run)
+                        .analyst(analyst).status(com.briefready.backend.enums.AdversarialAnalystStatus.PENDING)
+                        .attempts(0).retryHistory("[]").build()).toList());
         UUID runId = run.getId();
         if (TransactionSynchronizationManager.isSynchronizationActive()) {
             TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
@@ -89,7 +100,7 @@ public class AdversarialRunService {
     @Transactional(readOnly = true)
     public List<AdversarialRunResponseDTO> list(UUID projectId) {
         return runs.findByProjectIdOrderByCreatedAtDesc(projectId).stream()
-                .map(run -> toResponse(run, findings.findByRunIdOrderByCreatedAtAsc(run.getId()), false))
+                .map(run -> toResponse(run, findings.findByRunIdAndMergedIntoFindingIdIsNullOrderByCreatedAtAsc(run.getId()), false))
                 .toList();
     }
 
@@ -97,7 +108,29 @@ public class AdversarialRunService {
     public AdversarialRunResponseDTO get(UUID projectId, UUID runId) {
         AdversarialRun run = runs.findByIdAndProjectId(runId, projectId)
                 .orElseThrow(() -> new ResourceNotFoundException("Adversarial run " + runId + " was not found"));
-        return toResponse(run, findings.findByRunIdOrderByCreatedAtAsc(runId), true);
+        return toResponse(run, findings.findByRunIdAndMergedIntoFindingIdIsNullOrderByCreatedAtAsc(runId), true);
+    }
+
+    @Transactional
+    public void retry(UUID projectId, UUID runId, String analyst) {
+        if (!Set.of("EDGE_CASE", "SECURITY", "FAILURE", "FEASIBILITY").contains(analyst))
+            throw new ResourceConflictException("Unknown analyst.");
+        if (runs.findByIdAndProjectId(runId, projectId).isEmpty())
+            throw new ResourceNotFoundException("Adversarial run was not found");
+        projects.findByIdForUpdate(projectId).orElseThrow(() -> new ResourceNotFoundException("Project was not found"));
+        if (runs.existsByProjectIdAndStatusIn(projectId, ACTIVE))
+            throw new ResourceConflictException("Another adversarial analysis is already active for this project.");
+        var execution = analystExecutions.findByRunIdAndAnalyst(runId, analyst)
+                .orElseThrow(() -> new ResourceNotFoundException("Analyst execution was not found"));
+        if (execution.getStatus() != com.briefready.backend.enums.AdversarialAnalystStatus.FAILED)
+            throw new ResourceConflictException("Only a failed analyst can be retried.");
+        String snapshot = runState.analystStarted(runId, analyst, true);
+        if (snapshot == null) throw new ResourceConflictException("This analyst retry is already running.");
+        if (TransactionSynchronizationManager.isSynchronizationActive()) {
+            TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+                @Override public void afterCommit() { worker.retryPrepared(runId, analyst, snapshot); }
+            });
+        } else worker.retryPrepared(runId, analyst, snapshot);
     }
 
     private AdversarialRunResponseDTO toResponse(AdversarialRun run,
@@ -108,7 +141,14 @@ public class AdversarialRunService {
                 run.getStatus(), includeSnapshot ? run.getContextSnapshot() : null,
                 run.getContentHash(), run.getCreatedAt(),
                 run.getStartedAt(), run.getCompletedAt(), run.getFailureMessage(),
+                analystExecutions.findByRunIdOrderByAnalystAsc(run.getId()).stream()
+                        .map(this::toAnalystExecution).toList(),
                 savedFindings.stream().map(this::toFinding).toList());
+    }
+
+    private AdversarialAnalystExecutionDTO toAnalystExecution(AdversarialAnalystExecution item) {
+        return new AdversarialAnalystExecutionDTO(item.getAnalyst(), item.getStatus(), item.getAttempts(),
+                item.getFailureMessage(), item.getRetryHistory(), item.getStartedAt(), item.getCompletedAt());
     }
 
     private AdversarialFindingResponseDTO toFinding(AdversarialFinding finding) {
@@ -118,7 +158,8 @@ public class AdversarialRunService {
                 finding.getSeverity(), finding.getLikelihood(), finding.getConfidence(), finding.getPriority(),
                 finding.getRiskBasis(), readStringList(finding.getAssumptions()),
                 readStringList(finding.getOpenQuestions()), finding.getSuggestedMitigation(),
-                finding.getReviewStatus(), finding.getCreatedAt());
+                finding.getReviewStatus(), finding.getResolution(), readStringList(finding.getAnalysts()),
+                readStringList(finding.getOriginalOutput()), finding.getCreatedAt());
     }
 
     private List<UUID> readUuidList(String json) {
@@ -131,7 +172,7 @@ public class AdversarialRunService {
         try {
             JsonNode root = mapper.readTree(json);
             List<String> values = new ArrayList<>();
-            for (JsonNode item : root) values.add(item.asString());
+            for (JsonNode item : root) values.add(item.isTextual() ? item.asString() : item.toString());
             return values;
         } catch (JacksonException exception) {
             throw new IllegalStateException("Stored adversarial finding is invalid", exception);

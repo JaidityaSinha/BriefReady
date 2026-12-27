@@ -1,9 +1,11 @@
 package com.briefready.backend.service;
 
 import com.briefready.backend.entity.AdversarialRun;
+import com.briefready.backend.entity.AdversarialAnalystExecution;
 import com.briefready.backend.entity.Project;
 import com.briefready.backend.entity.UserAccount;
 import com.briefready.backend.enums.AdversarialRunStatus;
+import com.briefready.backend.enums.AdversarialAnalystStatus;
 import com.briefready.backend.exception.ResourceConflictException;
 import com.briefready.backend.repository.*;
 import com.briefready.backend.security.AuthenticatedUser;
@@ -45,7 +47,8 @@ class AdversarialRunServiceTest {
             return run;
         });
         var service = new AdversarialRunService(projects, users, runs, findings,
-                snapshots, worker, new ObjectMapper());
+                snapshots, worker, new ObjectMapper(), mock(AdversarialAnalystExecutionRepository.class),
+                mock(AdversarialRunStateService.class));
 
         var response = service.start(projectId,
                 new AuthenticatedUser(userId, actor.getEmail(), actor.getDisplayName(), UUID.randomUUID()));
@@ -69,10 +72,36 @@ class AdversarialRunServiceTest {
                 AdversarialRunStatus.PENDING, AdversarialRunStatus.RUNNING))).thenReturn(true);
         var service = new AdversarialRunService(projects, mock(UserAccountRepository.class), runs,
                 mock(AdversarialFindingRepository.class), snapshots, mock(AdversarialRunWorker.class),
-                new ObjectMapper());
+                new ObjectMapper(), mock(AdversarialAnalystExecutionRepository.class), mock(AdversarialRunStateService.class));
 
         assertThrows(ResourceConflictException.class, () -> service.start(projectId,
                 new AuthenticatedUser(UUID.randomUUID(), "owner@example.com", "Owner", UUID.randomUUID())));
         verifyNoInteractions(snapshots);
+    }
+
+    @Test
+    void retriesOnlyFailedAnalystAndPreservesSnapshot() {
+        UUID projectId=UUID.randomUUID(),runId=UUID.randomUUID();
+        Project project=Project.builder().id(projectId).build();
+        AdversarialRun run=AdversarialRun.builder().id(runId).project(project).status(AdversarialRunStatus.PARTIALLY_COMPLETED).build();
+        ProjectRepository projects=mock(ProjectRepository.class);
+        AdversarialRunRepository runs=mock(AdversarialRunRepository.class);
+        AdversarialAnalystExecutionRepository executions=mock(AdversarialAnalystExecutionRepository.class);
+        AdversarialRunWorker worker=mock(AdversarialRunWorker.class);
+        AdversarialRunStateService state=mock(AdversarialRunStateService.class);
+        when(runs.findByIdAndProjectId(runId,projectId)).thenReturn(Optional.of(run));
+        when(projects.findByIdForUpdate(projectId)).thenReturn(Optional.of(project));
+        when(runs.existsByProjectIdAndStatusIn(projectId,Set.of(AdversarialRunStatus.PENDING,AdversarialRunStatus.RUNNING))).thenReturn(false);
+        when(executions.findByRunIdAndAnalyst(runId,"SECURITY")).thenReturn(Optional.of(
+                AdversarialAnalystExecution.builder().analyst("SECURITY").status(AdversarialAnalystStatus.FAILED).build()));
+        when(state.analystStarted(runId,"SECURITY",true)).thenReturn("immutable snapshot");
+        var service=new AdversarialRunService(projects,mock(UserAccountRepository.class),runs,
+                mock(AdversarialFindingRepository.class),mock(AdversarialContextSnapshotService.class),worker,
+                new ObjectMapper(),executions,state);
+
+        service.retry(projectId,runId,"SECURITY");
+
+        verify(worker).retryPrepared(runId,"SECURITY","immutable snapshot");
+        verify(worker,never()).execute(any());
     }
 }

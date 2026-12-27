@@ -3,6 +3,8 @@ import api from "./apiClient";
 import type {
     BriefVersionResponse,
     BriefVersionSummary,
+    AdversarialGraph,
+    AdversarialRun,
     ClarificationResponse,
     EvidenceResponse,
     PersistedAnalysisResponse,
@@ -13,6 +15,16 @@ import type {
     ScopeChangeResponse,
     ScopeDriftAnalysisResponse,
 } from "../types/api";
+
+export async function getAdversarialRuns(projectId: string): Promise<AdversarialRun[]> {
+    const response = await api.get<AdversarialRun[]>(`/projects/${projectId}/adversarial/runs`);
+    return response.data;
+}
+
+export async function getAdversarialGraph(projectId: string, runId: string): Promise<AdversarialGraph> {
+    const response = await api.get<AdversarialGraph>(`/projects/${projectId}/adversarial/runs/${runId}/graph`);
+    return response.data;
+}
 
 export async function getProjects(): Promise<ProjectSummary[]> {
     const response = await api.get<ProjectSummary[]>("/projects");

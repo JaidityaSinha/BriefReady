@@ -39,6 +39,9 @@ export interface AdversarialFinding {
     resolution: string | null;
     originalOutputs: string[];
     createdAt: string;
+    resolutionBriefVersionId: string | null;
+    resolutionActorUserId: string | null;
+    resolutionAt: string | null;
 }
 export interface AdversarialRun {
     id: string;
@@ -49,9 +52,19 @@ export interface AdversarialRun {
     startedAt: string | null;
     completedAt: string | null;
     failureMessage: string | null;
+    stale: boolean;
+    staleReason: string | null;
+    staleAt: string | null;
     analysts: AdversarialAnalystExecution[];
     findings: AdversarialFinding[];
 }
+
+export type ProjectRole = "OWNER" | "PROJECT_MANAGER" | "DEVELOPER" | "VIEWER";
+export interface TeamMember { userId: string; email: string; displayName: string; role: ProjectRole; joinedAt: string; }
+export type InvitationStatus = "PENDING" | "ACCEPTED" | "EXPIRED" | "REVOKED";
+export interface TeamInvitation { id: string; email: string; role: ProjectRole; status: InvitationStatus; expiresAt: string; createdAt: string; invitedBy: string; }
+export interface CreatedInvitation { id: string; email: string; role: ProjectRole; status: InvitationStatus; expiresAt: string; acceptanceUrl: string; }
+export interface TeamAuditEntry { id: string; eventType: string; actor: string; subject: string; previousRole: ProjectRole | null; nextRole: ProjectRole | null; details: string; createdAt: string; }
 export interface AdversarialGraphNode {
     id: string;
     type: "REQUIREMENT" | "ANALYST" | "FINDING" | "EVIDENCE" | "MITIGATION";

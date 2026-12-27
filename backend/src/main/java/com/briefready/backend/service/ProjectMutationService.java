@@ -23,6 +23,7 @@ public class ProjectMutationService {
     private final RequirementRelationRepository relationRepository;
     private final ScopeChangeRepository scopeChangeRepository;
     private final BriefVersioningService briefVersioningService;
+    private final AdversarialStalenessService adversarialStalenessService;
 
     public ProjectMutationService(
             ProjectRepository projectRepository,
@@ -32,7 +33,8 @@ public class ProjectMutationService {
             DecisionRepository decisionRepository,
             RequirementRelationRepository relationRepository,
             ScopeChangeRepository scopeChangeRepository,
-            BriefVersioningService briefVersioningService) {
+            BriefVersioningService briefVersioningService,
+            AdversarialStalenessService adversarialStalenessService) {
 
         this.projectRepository = projectRepository;
         this.requirementRepository = requirementRepository;
@@ -42,6 +44,7 @@ public class ProjectMutationService {
         this.relationRepository = relationRepository;
         this.scopeChangeRepository = scopeChangeRepository;
         this.briefVersioningService = briefVersioningService;
+        this.adversarialStalenessService = adversarialStalenessService;
     }
 
     @Transactional
@@ -80,6 +83,9 @@ public class ProjectMutationService {
                 projectId, requirementId
         );
 
+        boolean wasApproved = requirement.getApprovalStatus() == ApprovalStatus.APPROVED
+                || requirement.getApprovedTitle() != null;
+
         boolean changed =
                 !Objects.equals(
                         requirement.getTitle(),
@@ -103,6 +109,8 @@ public class ProjectMutationService {
                     requirement.getProject(),
                     "Requirement updated: " + requirement.getTitle()
             );
+            if (wasApproved) adversarialStalenessService.markProjectStale(projectId,
+                    "An approved requirement was modified.");
         }
 
         return toRequirementResponse(requirement, projectId);
@@ -134,6 +142,9 @@ public class ProjectMutationService {
         Requirement requirement = requireRequirement(
                 projectId, requirementId
         );
+
+        boolean wasApproved = requirement.getApprovalStatus() == ApprovalStatus.APPROVED
+                || requirement.getApprovedTitle() != null;
 
         UUID requirementUuid = requirement.getId();
 
@@ -222,6 +233,8 @@ public class ProjectMutationService {
                 requirement.getProject(),
                 "Requirement removed: " + requirement.getTitle()
         );
+        if (wasApproved) adversarialStalenessService.markProjectStale(projectId,
+                "An approved requirement was removed.");
     }
 
     @Transactional
@@ -259,6 +272,10 @@ public class ProjectMutationService {
                     clarification.getProject(),
                     "Clarification answered: " + clarification.getQuestion()
             );
+            if (clarification.getRequirement() != null) {
+                adversarialStalenessService.markProjectStale(projectId,
+                        "A clarification materially changed a requirement.");
+            }
         }
 
         return toClarificationResponse(clarification, projectId);
@@ -296,6 +313,10 @@ public class ProjectMutationService {
                     clarification.getProject(),
                     "Clarification resolved: " + clarification.getQuestion()
             );
+            if (clarification.getRequirement() != null) {
+                adversarialStalenessService.markProjectStale(projectId,
+                        "A clarification materially changed a requirement.");
+            }
         }
 
         return toClarificationResponse(clarification, projectId);

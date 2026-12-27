@@ -19,6 +19,9 @@ public record AdversarialRunResponseDTO(
         LocalDateTime startedAt,
         LocalDateTime completedAt,
         String failureMessage,
+        boolean stale,
+        String staleReason,
+        LocalDateTime staleAt,
         List<AdversarialAnalystExecutionDTO> analysts,
         List<AdversarialFindingResponseDTO> findings) {
 }

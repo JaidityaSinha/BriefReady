@@ -80,6 +80,16 @@ public class AdversarialFinding {
     @Column(name="merged_into_finding_id")
     private UUID mergedIntoFindingId;
 
+    @ManyToOne(fetch=FetchType.LAZY)
+    @JoinColumn(name="resolution_brief_version_id")
+    private BriefVersion resolutionBriefVersion;
+
+    @ManyToOne(fetch=FetchType.LAZY)
+    @JoinColumn(name="resolution_actor_user_id")
+    private UserAccount resolutionActor;
+
+    private LocalDateTime resolutionAt;
+
     @Enumerated(EnumType.STRING)
     @Column(nullable = false, length = 16)
     private AdversarialReviewStatus reviewStatus;

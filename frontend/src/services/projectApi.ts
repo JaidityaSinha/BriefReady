@@ -5,6 +5,7 @@ import type {
     BriefVersionSummary,
     AdversarialGraph,
     AdversarialRun,
+    AdversarialFinding,
     ClarificationResponse,
     EvidenceResponse,
     PersistedAnalysisResponse,
@@ -14,7 +15,23 @@ import type {
     RequirementResponse,
     ScopeChangeResponse,
     ScopeDriftAnalysisResponse,
+    TeamMember, TeamInvitation, CreatedInvitation, TeamAuditEntry, ProjectRole,
 } from "../types/api";
+
+export async function getTeamMembers(projectId: string): Promise<TeamMember[]> { return (await api.get<TeamMember[]>(`/projects/${projectId}/team/members`)).data; }
+export async function getTeamInvitations(projectId: string): Promise<TeamInvitation[]> { return (await api.get<TeamInvitation[]>(`/projects/${projectId}/team/invitations`)).data; }
+export async function getTeamAudit(projectId: string): Promise<TeamAuditEntry[]> { return (await api.get<TeamAuditEntry[]>(`/projects/${projectId}/team/audit`)).data; }
+export async function inviteTeamMember(projectId: string, email: string, role: ProjectRole): Promise<CreatedInvitation> { return (await api.post<CreatedInvitation>(`/projects/${projectId}/team/invitations`, { email, role })).data; }
+export async function updateTeamRole(projectId: string, userId: string, role: ProjectRole): Promise<TeamMember> { return (await api.put<TeamMember>(`/projects/${projectId}/team/members/${userId}/role`, { role })).data; }
+export async function removeTeamMember(projectId: string, userId: string): Promise<void> { await api.delete(`/projects/${projectId}/team/members/${userId}`); }
+export async function leaveProject(projectId: string): Promise<void> { await api.post(`/projects/${projectId}/team/leave`); }
+export async function revokeTeamInvitation(projectId: string, invitationId: string): Promise<void> { await api.post(`/projects/${projectId}/team/invitations/${invitationId}/revoke`); }
+export async function inviteOwnershipTransfer(projectId: string, userId: string): Promise<{id:string;recipientUserId:string;expiresAt:string;acceptanceUrl:string}> { return (await api.post(`/projects/${projectId}/team/ownership-transfers`, { userId })).data; }
+export async function acceptTeamToken(kind: "invite" | "ownership", token: string): Promise<{accepted:boolean;message:string;projectId:string|null}> { const endpoint = kind === "invite" ? "/team/invitations/accept" : "/team/ownership-transfers/accept"; return (await api.post(endpoint, { token })).data; }
+export async function startAdversarialRun(projectId:string):Promise<AdversarialRun>{return (await api.post<AdversarialRun>(`/projects/${projectId}/adversarial/runs`)).data;}
+export async function retryAdversarialAnalyst(projectId:string,runId:string,analyst:string):Promise<void>{await api.post(`/projects/${projectId}/adversarial/runs/${runId}/analysts/${analyst}/retry`);}
+export async function reviewAdversarialFinding(projectId:string,runId:string,findingId:string,status:"ACCEPTED"|"REJECTED"):Promise<AdversarialFinding>{return (await api.post<AdversarialFinding>(`/projects/${projectId}/adversarial/runs/${runId}/findings/${findingId}/review`,{status})).data;}
+export async function resolveAdversarialFindings(projectId:string,runId:string,resolutions:Array<{findingId:string;resolution:string}>):Promise<AdversarialFinding[]>{return (await api.post<AdversarialFinding[]>(`/projects/${projectId}/adversarial/runs/${runId}/resolutions`,{resolutions})).data;}
 
 export async function getAdversarialRuns(projectId: string): Promise<AdversarialRun[]> {
     const response = await api.get<AdversarialRun[]>(`/projects/${projectId}/adversarial/runs`);

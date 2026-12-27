@@ -430,7 +430,7 @@ class ScopeChangePersistenceServiceTest {
         ScopeChangePersistenceService service = new ScopeChangePersistenceService(
                 projects, changes, requirements, mock(EvidenceRepository.class),
                 mock(RequirementRelationRepository.class), mock(BriefVersioningService.class),
-                new EvidenceValidationService(), new ObjectMapper(), users);
+                new EvidenceValidationService(), new ObjectMapper(), users,mock(AdversarialStalenessService.class));
 
         var result = service.resolveClassification(projectId, changeId,
                 ScopeChangeType.MODIFIED, List.of(requirementId),
@@ -474,7 +474,7 @@ class ScopeChangePersistenceServiceTest {
             BriefVersioningService versions) {
         return new ScopeChangePersistenceService(projects, changes, requirements,
                 evidence, relations, versions, new EvidenceValidationService(),
-                new ObjectMapper(), mock(UserAccountRepository.class));
+                new ObjectMapper(), mock(UserAccountRepository.class),mock(AdversarialStalenessService.class));
     }
 
     private Requirement requirement(Project project, UUID id) {

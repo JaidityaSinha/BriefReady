@@ -60,6 +60,20 @@ public class BriefVersioningService {
         return createVersion(project, changeSummary, false);
     }
 
+    @Transactional
+    @SuppressWarnings("unchecked")
+    public BriefVersion createAdversarialPatch(Project project,String changeSummary,Map<String,Object> patch) {
+        BriefVersion version=createNextMinorVersion(project,changeSummary);
+        try {
+            Map<String,Object> snapshot=objectMapper.readValue(version.getSnapshot(),Map.class);
+            snapshot.put("adversarialPatch",patch);
+            version.setSnapshot(objectMapper.writeValueAsString(snapshot));
+            return briefVersionRepository.save(version);
+        } catch(JacksonException exception) {
+            throw new IllegalStateException("Could not serialize adversarial brief patch",exception);
+        }
+    }
+
     private BriefVersion createVersion(
             Project project,
             String changeSummary,

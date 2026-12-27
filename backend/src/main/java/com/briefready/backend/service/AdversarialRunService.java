@@ -141,6 +141,7 @@ public class AdversarialRunService {
                 run.getStatus(), includeSnapshot ? run.getContextSnapshot() : null,
                 run.getContentHash(), run.getCreatedAt(),
                 run.getStartedAt(), run.getCompletedAt(), run.getFailureMessage(),
+                run.isStale(), run.getStaleReason(), run.getStaleAt(),
                 analystExecutions.findByRunIdOrderByAnalystAsc(run.getId()).stream()
                         .map(this::toAnalystExecution).toList(),
                 savedFindings.stream().map(this::toFinding).toList());
@@ -158,7 +159,10 @@ public class AdversarialRunService {
                 finding.getSeverity(), finding.getLikelihood(), finding.getConfidence(), finding.getPriority(),
                 finding.getRiskBasis(), readStringList(finding.getAssumptions()),
                 readStringList(finding.getOpenQuestions()), finding.getSuggestedMitigation(),
-                finding.getReviewStatus(), finding.getResolution(), readStringList(finding.getAnalysts()),
+                finding.getReviewStatus(), finding.getResolution(),
+                finding.getResolutionBriefVersion()==null?null:finding.getResolutionBriefVersion().getId(),
+                finding.getResolutionActor()==null?null:finding.getResolutionActor().getId(),finding.getResolutionAt(),
+                readStringList(finding.getAnalysts()),
                 readStringList(finding.getOriginalOutput()), finding.getCreatedAt());
     }
 

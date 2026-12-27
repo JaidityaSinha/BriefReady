@@ -2,6 +2,7 @@ package com.briefready.backend.controller;
 
 import com.briefready.backend.dto.response.AdversarialRunResponseDTO;
 import com.briefready.backend.dto.request.AdversarialFindingReviewRequest;
+import com.briefready.backend.dto.request.AdversarialResolutionBatchRequest;
 import com.briefready.backend.dto.response.AdversarialFindingResponseDTO;
 import com.briefready.backend.dto.response.AdversarialFindingReviewEventDTO;
 import com.briefready.backend.dto.response.AdversarialGraphResponseDTO;
@@ -68,8 +69,18 @@ public class AdversarialRunController {
     public AdversarialFindingResponseDTO review(@PathVariable UUID projectId, @PathVariable UUID runId,
             @PathVariable UUID findingId, @RequestBody @jakarta.validation.Valid AdversarialFindingReviewRequest request,
             @AuthenticationPrincipal AuthenticatedUser user) {
-        authorization.requireParticipant(user, projectId);
+        if(request.status()==com.briefready.backend.enums.AdversarialReviewStatus.ADDRESSED)
+            authorization.requireManager(user,projectId);
+        else authorization.requireParticipant(user, projectId);
         return review.review(projectId,runId,findingId,request,user);
+    }
+
+    @PostMapping("/{runId}/resolutions")
+    public List<AdversarialFindingResponseDTO> resolveBatch(@PathVariable UUID projectId,@PathVariable UUID runId,
+            @RequestBody @jakarta.validation.Valid AdversarialResolutionBatchRequest request,
+            @AuthenticationPrincipal AuthenticatedUser user){
+        authorization.requireManager(user,projectId);
+        return review.resolveBatch(projectId,runId,request.resolutions(),user);
     }
 
     @GetMapping("/{runId}/findings/{findingId}/review-history")

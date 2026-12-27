@@ -24,6 +24,9 @@ public record AdversarialFindingResponseDTO(
         String suggestedMitigation,
         AdversarialReviewStatus reviewStatus,
         String resolution,
+        UUID resolutionBriefVersionId,
+        UUID resolutionActorUserId,
+        LocalDateTime resolutionAt,
         List<String> analysts,
         List<String> originalOutputs,
         LocalDateTime createdAt) {

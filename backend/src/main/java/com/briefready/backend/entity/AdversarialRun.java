@@ -56,6 +56,18 @@ public class AdversarialRun {
     @Setter
     private String failureMessage;
 
+    @Column(nullable=false)
+    @Builder.Default
+    @Setter
+    private boolean stale = false;
+
+    @Column(length=500)
+    @Setter
+    private String staleReason;
+
+    @Setter
+    private LocalDateTime staleAt;
+
     @PrePersist
     protected void onCreate() {
         if (createdAt == null) createdAt = LocalDateTime.now();

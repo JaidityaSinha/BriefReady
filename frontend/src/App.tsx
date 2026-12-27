@@ -18,6 +18,9 @@ const ScopeDriftPage = lazy(() => import("./pages/ScopeDriftPage"));
 const ProjectBriefPage = lazy(() => import("./pages/ProjectBriefPage"));
 const BriefHistoryPage = lazy(() => import("./pages/BriefHistoryPage"));
 const AdversarialGraphPage = lazy(() => import("./pages/AdversarialGraphPage"));
+const AdversarialTestingPage = lazy(() => import("./pages/AdversarialTestingPage"));
+const TeamAccessPage = lazy(() => import("./pages/TeamAccessPage"));
+const TeamAcceptancePage = lazy(() => import("./pages/TeamAcceptancePage"));
 
 function RequireAuth() {
   const { user, loading } = useAuth();
@@ -75,6 +78,10 @@ function App() {
                     <AdversarialGraphPage />
                 </Suspense>
             } />
+            <Route path="/adversarial-testing" element={<Suspense fallback={<p role="status">Loading adversarial workspace…</p>}><AdversarialTestingPage /></Suspense>} />
+            <Route path="/team" element={<Suspense fallback={<p role="status">Loading team access…</p>}><TeamAccessPage /></Suspense>} />
+            <Route path="/invite" element={<Suspense fallback={<p role="status">Checking invitation…</p>}><TeamAcceptancePage kind="invite" /></Suspense>} />
+            <Route path="/ownership" element={<Suspense fallback={<p role="status">Checking transfer…</p>}><TeamAcceptancePage kind="ownership" /></Suspense>} />
           </Route>
           </Route>
 

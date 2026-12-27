@@ -33,6 +33,7 @@ public class ScopeChangePersistenceService {
     private final EvidenceValidationService evidenceValidationService;
     private final ObjectMapper objectMapper;
     private final UserAccountRepository userRepository;
+    private final AdversarialStalenessService adversarialStalenessService;
 
     public ScopeChangePersistenceService(
             ProjectRepository projectRepository,
@@ -43,7 +44,8 @@ public class ScopeChangePersistenceService {
             BriefVersioningService briefVersioningService,
             EvidenceValidationService evidenceValidationService,
             ObjectMapper objectMapper,
-            UserAccountRepository userRepository) {
+            UserAccountRepository userRepository,
+            AdversarialStalenessService adversarialStalenessService) {
 
         this.projectRepository = projectRepository;
         this.scopeChangeRepository = scopeChangeRepository;
@@ -54,6 +56,7 @@ public class ScopeChangePersistenceService {
         this.evidenceValidationService = evidenceValidationService;
         this.objectMapper = objectMapper;
         this.userRepository = userRepository;
+        this.adversarialStalenessService = adversarialStalenessService;
     }
 
     @Transactional
@@ -334,6 +337,8 @@ public class ScopeChangePersistenceService {
                 change.getProject(),
                 "Scope change incorporated: " + change.getTitle()
         );
+        adversarialStalenessService.markProjectStale(projectId,
+                "A scope change was approved.");
 
         return toResponse(change);
     }
@@ -491,6 +496,10 @@ public class ScopeChangePersistenceService {
                 "Removal proposal " + decision.name().toLowerCase()
                         + ": " + requirement.getTitle()
         );
+        if (decision == ScopeRemovalReviewStatus.APPROVED) {
+            adversarialStalenessService.markProjectStale(projectId,
+                    "An approved requirement was removed through Scope Drift.");
+        }
 
         return toResponse(change);
     }

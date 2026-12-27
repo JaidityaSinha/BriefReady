@@ -1,6 +1,7 @@
 package com.briefready.backend.service;
 
 import com.briefready.backend.dto.request.AdversarialFindingReviewRequest;
+import com.briefready.backend.dto.request.AdversarialResolutionBatchRequest;
 import com.briefready.backend.dto.response.AdversarialFindingResponseDTO;
 import com.briefready.backend.dto.response.AdversarialFindingReviewEventDTO;
 import com.briefready.backend.entity.AdversarialFindingReviewEvent;
@@ -23,11 +24,15 @@ public class AdversarialFindingReviewService {
     private final UserAccountRepository users;
     private final ObjectMapper mapper;
     private final AdversarialIntegrityService integrity;
+    private final BriefVersioningService versioning;
+    private final AdversarialStalenessService staleness;
 
     public AdversarialFindingReviewService(AdversarialFindingRepository findings,
             AdversarialFindingReviewEventRepository events, AdversarialRunRepository runs,
-            UserAccountRepository users, ObjectMapper mapper, AdversarialIntegrityService integrity) {
+            UserAccountRepository users, ObjectMapper mapper, AdversarialIntegrityService integrity,
+            BriefVersioningService versioning,AdversarialStalenessService staleness) {
         this.findings=findings; this.events=events; this.runs=runs; this.users=users; this.mapper=mapper; this.integrity=integrity;
+        this.versioning=versioning;this.staleness=staleness;
     }
 
     @Transactional
@@ -36,6 +41,19 @@ public class AdversarialFindingReviewService {
         if (request.status()==AdversarialReviewStatus.ADDRESSED && (request.resolution()==null || request.resolution().isBlank()))
             throw new ResourceConflictException("A human-approved resolution is required to mark a finding addressed.");
         if (request.status()==AdversarialReviewStatus.PENDING) throw new ResourceConflictException("Choose an explicit review decision.");
+        if(request.status()==AdversarialReviewStatus.ADDRESSED) {
+            if (request.severity()!=null || request.likelihood()!=null) {
+                var finding=findings.findByIdAndRunId(findingId,runId)
+                        .orElseThrow(()->new ResourceNotFoundException("Finding was not found"));
+                String severity=request.severity()==null?finding.getSeverity():request.severity();
+                String likelihood=request.likelihood()==null?finding.getLikelihood():request.likelihood();
+                if (!Set.of("LOW","MEDIUM","HIGH").contains(severity) || !Set.of("LOW","MEDIUM","HIGH").contains(likelihood))
+                    throw new ResourceConflictException("Severity and likelihood must be LOW, MEDIUM, or HIGH.");
+                finding.setSeverity(severity);finding.setLikelihood(likelihood);
+                finding.setPriority(integrity.derivePriority(severity,likelihood));
+            }
+            return resolveBatch(projectId,runId,List.of(new AdversarialResolutionBatchRequest.Item(findingId,request.resolution())),actor).getFirst();
+        }
         if (runs.findByIdAndProjectId(runId, projectId).isEmpty()) throw new ResourceNotFoundException("Adversarial run was not found");
         var finding=findings.findByIdAndRunId(findingId,runId)
                 .orElseThrow(()->new ResourceNotFoundException("Finding was not found"));
@@ -48,11 +66,48 @@ public class AdversarialFindingReviewService {
             finding.setPriority(integrity.derivePriority(severity,likelihood));
         }
         finding.setReviewStatus(request.status());
-        finding.setResolution(request.status()==AdversarialReviewStatus.ADDRESSED?request.resolution().trim():null);
+        finding.setResolution(null);
         var user=users.findById(actor.id()).orElseThrow(()->new ResourceNotFoundException("User was not found"));
         events.save(AdversarialFindingReviewEvent.builder().finding(finding).actor(user)
                 .status(request.status().name()).resolution(finding.getResolution()).build());
         return response(finding);
+    }
+
+    @Transactional
+    public List<AdversarialFindingResponseDTO> resolveBatch(UUID projectId,UUID runId,
+            List<AdversarialResolutionBatchRequest.Item> resolutions,AuthenticatedUser actor){
+        if(resolutions==null||resolutions.isEmpty())throw new ResourceConflictException("Add at least one human-approved resolution.");
+        var run=runs.findByIdAndProjectId(runId,projectId).orElseThrow(()->new ResourceNotFoundException("Adversarial run was not found"));
+        Set<UUID> unique=new HashSet<>();
+        List<com.briefready.backend.entity.AdversarialFinding> target=new ArrayList<>();
+        for(var item:resolutions){
+            if(item.resolution()==null||item.resolution().isBlank()||!unique.add(item.findingId()))
+                throw new ResourceConflictException("Each finding needs one non-empty resolution.");
+            var finding=findings.findByIdAndRunId(item.findingId(),runId)
+                    .orElseThrow(()->new ResourceNotFoundException("Finding was not found"));
+            if(finding.getReviewStatus()==AdversarialReviewStatus.REJECTED)
+                throw new ResourceConflictException("A rejected finding cannot be marked addressed.");
+            target.add(finding);
+        }
+        var user=users.findById(actor.id()).orElseThrow(()->new ResourceNotFoundException("User was not found"));
+        var approvedAt=java.time.LocalDateTime.now();
+        List<Map<String,Object>> patchResolutions=resolutions.stream().map(item->{
+            Map<String,Object> entry=new LinkedHashMap<>();entry.put("findingId",item.findingId());entry.put("resolution",item.resolution().trim());return entry;
+        }).toList();
+        Map<String,Object> patch=new LinkedHashMap<>();patch.put("patchType","ADVERSARIAL_RESOLUTION");patch.put("runId",runId);
+        patch.put("findingIds",resolutions.stream().map(AdversarialResolutionBatchRequest.Item::findingId).toList());
+        patch.put("resolutions",patchResolutions);patch.put("approvedByUserId",actor.id());patch.put("approvedAt",approvedAt);
+        var version=versioning.createAdversarialPatch(run.getProject(),"Adversarial findings addressed: "+target.size(),patch);
+        for(int index=0;index<target.size();index++){
+            var finding=target.get(index);String resolution=resolutions.get(index).resolution().trim();
+            finding.setReviewStatus(AdversarialReviewStatus.ADDRESSED);finding.setResolution(resolution);
+            finding.setResolutionBriefVersion(version);finding.setResolutionActor(user);finding.setResolutionAt(approvedAt);
+            events.save(AdversarialFindingReviewEvent.builder().finding(finding).actor(user)
+                    .status(AdversarialReviewStatus.ADDRESSED.name()).resolution(resolution).createdAt(approvedAt).build());
+        }
+        findings.saveAll(target);
+        staleness.markProjectStale(projectId,"The brief received an adversarial resolution patch.");
+        return target.stream().map(this::response).toList();
     }
 
     @Transactional(readOnly=true)
@@ -69,6 +124,8 @@ public class AdversarialFindingReviewService {
                 f.getFailureScenario(), uuidList(f.getAffectedRequirementIds()), list(f.getEvidence()), f.getSeverity(),
                 f.getLikelihood(),f.getConfidence(),f.getPriority(),f.getRiskBasis(),list(f.getAssumptions()),
                 list(f.getOpenQuestions()),f.getSuggestedMitigation(),f.getReviewStatus(),f.getResolution(),
+                f.getResolutionBriefVersion()==null?null:f.getResolutionBriefVersion().getId(),
+                f.getResolutionActor()==null?null:f.getResolutionActor().getId(),f.getResolutionAt(),
                 list(f.getAnalysts()),list(f.getOriginalOutput()),f.getCreatedAt());
     }
     private List<String> list(String json) {

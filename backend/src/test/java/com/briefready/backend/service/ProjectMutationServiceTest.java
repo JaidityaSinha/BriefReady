@@ -180,7 +180,8 @@ class ProjectMutationServiceTest {
         ProjectMutationService service = new ProjectMutationService(
                 projects, requirements, evidence,
                 mock(ClarificationRepository.class), mock(DecisionRepository.class),
-                mock(RequirementRelationRepository.class), changes, versioning);
+                mock(RequirementRelationRepository.class), changes, versioning,
+                mock(AdversarialStalenessService.class));
 
         service.approveRequirement(projectId, requirementId);
         service.approveRequirement(projectId, requirementId);
@@ -366,6 +367,6 @@ class ProjectMutationServiceTest {
             BriefVersioningService versioning) {
         return new ProjectMutationService(projects, requirements, evidence,
                 clarifications, decisions, relations,
-                mock(ScopeChangeRepository.class), versioning);
+                mock(ScopeChangeRepository.class), versioning,mock(AdversarialStalenessService.class));
     }
 }

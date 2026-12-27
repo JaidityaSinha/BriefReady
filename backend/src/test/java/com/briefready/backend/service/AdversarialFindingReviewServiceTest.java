@@ -40,7 +40,8 @@ class AdversarialFindingReviewServiceTest {
         when(runs.findByIdAndProjectId(runId,projectId)).thenReturn(Optional.of(run));
         when(findings.findByIdAndRunId(findingId,runId)).thenReturn(Optional.of(finding));
         when(users.findById(userId)).thenReturn(Optional.of(actor));
-        var service=new AdversarialFindingReviewService(findings,events,runs,users,new ObjectMapper(),new AdversarialIntegrityService());
+        var service=new AdversarialFindingReviewService(findings,events,runs,users,new ObjectMapper(),new AdversarialIntegrityService(),
+                mock(BriefVersioningService.class),mock(AdversarialStalenessService.class));
 
         var response=service.review(projectId,runId,findingId,
                 new AdversarialFindingReviewRequest(AdversarialReviewStatus.ADDRESSED,"Add per-project access checks.","HIGH","MEDIUM"),
@@ -54,5 +55,6 @@ class AdversarialFindingReviewServiceTest {
 
     private AdversarialFindingReviewService service(){return new AdversarialFindingReviewService(
             mock(AdversarialFindingRepository.class),mock(AdversarialFindingReviewEventRepository.class),
-            mock(AdversarialRunRepository.class),mock(UserAccountRepository.class),new ObjectMapper(),new AdversarialIntegrityService());}
+            mock(AdversarialRunRepository.class),mock(UserAccountRepository.class),new ObjectMapper(),new AdversarialIntegrityService(),
+            mock(BriefVersioningService.class),mock(AdversarialStalenessService.class));}
 }

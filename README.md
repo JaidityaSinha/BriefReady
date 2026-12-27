@@ -18,6 +18,8 @@
 - Compare later client requests with approved requirements to identify additions, conflicts, and removals.
 - Review scope proposals; accepted changes enter the brief’s review flow, while rejected proposals remain recorded.
 - Explore requirement provenance and browse brief version history.
+- Run adversarial checks, review findings, and trace human decisions and responses alongside the brief history.
+- Invite teammates and manage project access through role-based membership.
 
 The AI service proposes structured findings. The Spring Boot API validates and persists application data in PostgreSQL and remains the source of truth for saved status and history.
 
@@ -25,11 +27,24 @@ The AI service proposes structured findings. The Spring Boot API validates and p
 
 | Path | Purpose |
 |---|---|
+| `/login` | Create an account or sign in |
 | `/` | Project overview and dashboard |
 | `/brief` | Requirements, evidence, decisions, and clarifications |
 | `/scope-drift` | Analyze new requests and review proposed scope changes |
 | `/graph` | Explore the project provenance graph |
+| `/adversarial-testing` | Run analyst checks and review findings |
+| `/adversarial-graph` | Explore the source, findings, and review history |
 | `/history` | Review saved brief versions and changes |
+| `/team` | Manage project members and invitations |
+| `/invite`, `/ownership` | Accept a team invitation or ownership transfer |
+
+### Adversarial reviews
+
+Analyst completion is based on whether the analysis ran successfully, not on how many findings it returned. Reviewers can accept or reject a finding with an explanation, or mark it addressed when a real brief change resolves it. Review decisions and human responses remain part of the review history; only actual brief changes create brief versions.
+
+### Authentication and project access
+
+Create an account or sign in at `/login`. Application pages require an authenticated account, and project data is available only to active project members. Member roles determine which project actions are allowed.
 
 ## Architecture
 
@@ -89,6 +104,7 @@ $env:DB_URL = "jdbc:postgresql://localhost:5432/briefready"
 $env:DB_USERNAME = "postgres"
 $env:DB_PASSWORD = "your-local-database-password"
 $env:AI_SERVICE_URL = "http://localhost:8000"
+$env:JWT_SECRET = (openssl rand -base64 32)
 .\mvnw.cmd spring-boot:run
 ```
 
@@ -140,7 +156,7 @@ For a production deployment:
 - Apply all SQL migration scripts under `backend/src/main/resources/db/migration` in version order (V1–V10), then set `DDL_AUTO=validate`.
 - Use a Java 25 runtime for the Spring API.
 
-**Access note:** The current application has no sign-in or per-user data isolation. Do not store confidential client information in a publicly accessible deployment. CORS does not provide authentication.
+**Access note:** The application requires sign-in and checks project membership and roles. Keep JWT, database, and AI-service credentials secret, and use HTTPS for deployed environments. CORS is not a substitute for authentication.
 
 ## Repository map
 

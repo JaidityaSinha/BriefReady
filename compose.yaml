@@ -45,6 +45,7 @@ services:
       SHOW_SQL: "false"
       AI_SERVICE_URL: http://ai-service:8001
       JWT_SECRET: ${JWT_SECRET:?Set JWT_SECRET in .env (base64, 32 random bytes minimum)}
+      LEGACY_PROJECT_OWNER_EMAIL: ${LEGACY_PROJECT_OWNER_EMAIL:-}
       FRONTEND_ORIGIN: http://localhost:3000
       PORT: 8080
     depends_on:
@@ -92,6 +93,9 @@ services:
 
         echo "Applying V3..."
         psql -v ON_ERROR_STOP=1 -f /migrations/V3__authentication.sql
+
+        echo "Applying V4..."
+        psql -v ON_ERROR_STOP=1 -f /migrations/V4__project_memberships.sql
 
         echo "Database migrations completed successfully."
     networks:

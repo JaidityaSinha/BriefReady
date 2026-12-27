@@ -1,4 +1,5 @@
 import axios from "axios";
+import api from "./apiClient";
 import type {
     BriefVersionResponse,
     BriefVersionSummary,
@@ -12,11 +13,6 @@ import type {
     ScopeChangeResponse,
     ScopeDriftAnalysisResponse,
 } from "../types/api";
-
-const api = axios.create({
-    baseURL: import.meta.env.VITE_API_BASE_URL ?? "http://localhost:8080/api/v1",
-    timeout: 15000,
-});
 
 export async function getProjects(): Promise<ProjectSummary[]> {
     const response = await api.get<ProjectSummary[]>("/projects");

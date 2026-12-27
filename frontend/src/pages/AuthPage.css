@@ -1,0 +1,104 @@
+.auth-gate {
+    display: grid;
+    min-height: 100vh;
+    place-items: center;
+    padding: 24px;
+    background: var(--color-background);
+    color: var(--color-primary);
+}
+
+.auth-gate__panel {
+    width: min(100%, 410px);
+    padding: 34px;
+    border: 1px solid var(--color-border);
+    border-radius: 18px;
+    background: var(--color-surface);
+}
+
+.auth-gate__brand {
+    margin: 0 0 26px;
+    font-size: 0.8rem;
+    font-weight: 700;
+    letter-spacing: 0.14em;
+    text-transform: uppercase;
+}
+
+.auth-gate h1 {
+    margin: 0;
+    font-size: clamp(1.6rem, 4vw, 2rem);
+}
+
+.auth-gate__intro,
+.auth-gate__switch {
+    color: var(--color-muted);
+    line-height: 1.5;
+}
+
+.auth-gate__form {
+    display: grid;
+    gap: 16px;
+    margin-top: 26px;
+}
+
+.auth-gate__form label {
+    display: grid;
+    gap: 7px;
+    font-size: 0.88rem;
+    font-weight: 600;
+}
+
+.auth-gate__form input {
+    width: 100%;
+    min-height: 43px;
+    padding: 9px 11px;
+    border: 1px solid var(--color-border);
+    border-radius: 9px;
+    background: var(--color-background);
+    color: var(--color-primary);
+    font: inherit;
+}
+
+.auth-gate__form input:focus-visible,
+.auth-gate button:focus-visible {
+    outline: 2px solid var(--color-focus);
+    outline-offset: 2px;
+}
+
+.auth-gate__form > button {
+    min-height: 44px;
+    margin-top: 4px;
+    border: 0;
+    border-radius: 9px;
+    background: var(--color-primary);
+    color: var(--color-surface);
+    font: inherit;
+    font-weight: 650;
+    cursor: pointer;
+}
+
+.auth-gate__form > button:disabled {
+    opacity: 0.65;
+    cursor: wait;
+}
+
+.auth-gate__error {
+    margin: 0;
+    color: var(--color-danger, #b42318);
+    font-size: 0.88rem;
+}
+
+.auth-gate__switch {
+    margin: 20px 0 0;
+    font-size: 0.9rem;
+}
+
+.auth-gate__switch button {
+    padding: 0;
+    border: 0;
+    background: transparent;
+    color: var(--color-primary);
+    font: inherit;
+    font-weight: 650;
+    text-decoration: underline;
+    cursor: pointer;
+}

@@ -37,6 +37,7 @@ public class AnalysisPersistenceService {
     private final RequirementRelationRepository requirementRelationRepository;
     private final BriefVersionRepository briefVersionRepository;
     private final ObjectMapper objectMapper;
+    private final ProjectMembershipService membershipService;
 
     public AnalysisPersistenceService(ProjectRepository projectRepository,
                                       RequirementRepository requirementRepository,
@@ -44,7 +45,8 @@ public class AnalysisPersistenceService {
                                       ClarificationRepository clarificationRepository,
                                       RequirementRelationRepository requirementRelationRepository,
                                       BriefVersionRepository briefVersionRepository,
-                                      ObjectMapper objectMapper) {
+                                      ObjectMapper objectMapper,
+                                      ProjectMembershipService membershipService) {
         this.projectRepository = projectRepository;
         this.requirementRepository = requirementRepository;
         this.evidenceRepository = evidenceRepository;
@@ -52,6 +54,7 @@ public class AnalysisPersistenceService {
         this.requirementRelationRepository = requirementRelationRepository;
         this.briefVersionRepository = briefVersionRepository;
         this.objectMapper = objectMapper;
+        this.membershipService = membershipService;
     }
 
     @Transactional
@@ -125,9 +128,11 @@ public class AnalysisPersistenceService {
     @Transactional
     public Project persistAnalysis(
             String originalRequest,
-            AnalysisResponseDTO analysisResponse) {
+            AnalysisResponseDTO analysisResponse,
+            UUID ownerUserId) {
 
         Project project = createProject(originalRequest, analysisResponse);
+        membershipService.createOwnerMembership(project, ownerUserId);
 
         Map<String, Requirement> savedRequirements =
                 saveRequirements(project, analysisResponse);

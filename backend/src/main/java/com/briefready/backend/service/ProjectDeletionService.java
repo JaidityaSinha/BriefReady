@@ -19,6 +19,7 @@ public class ProjectDeletionService {
     private final RequirementRelationRepository relationRepository;
     private final BriefVersionRepository briefVersionRepository;
     private final ScopeChangeRepository scopeChangeRepository;
+    private final ProjectMembershipRepository membershipRepository;
 
     public ProjectDeletionService(
             ProjectRepository projectRepository,
@@ -28,7 +29,8 @@ public class ProjectDeletionService {
             DecisionRepository decisionRepository,
             RequirementRelationRepository relationRepository,
             BriefVersionRepository briefVersionRepository,
-            ScopeChangeRepository scopeChangeRepository) {
+            ScopeChangeRepository scopeChangeRepository,
+            ProjectMembershipRepository membershipRepository) {
         this.projectRepository = projectRepository;
         this.requirementRepository = requirementRepository;
         this.evidenceRepository = evidenceRepository;
@@ -37,6 +39,7 @@ public class ProjectDeletionService {
         this.relationRepository = relationRepository;
         this.briefVersionRepository = briefVersionRepository;
         this.scopeChangeRepository = scopeChangeRepository;
+        this.membershipRepository = membershipRepository;
     }
 
     @Transactional
@@ -61,6 +64,7 @@ public class ProjectDeletionService {
                         .findByProjectIdOrderByCreatedAtDesc(projectId));
         requirementRepository.deleteAll(
                 requirementRepository.findByProjectId(projectId));
+        membershipRepository.deleteByProjectId(projectId);
 
         projectRepository.delete(project);
     }

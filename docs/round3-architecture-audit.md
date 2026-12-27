@@ -48,7 +48,7 @@ The requested milestone order remains technically workable. No sequence change i
 | Milestone | Implementation boundary and compatibility approach |
 | --- | --- |
 | 2 — Authentication | Add persistent users, BCrypt password hashing, registration/login/logout, and short-lived JWT access tokens. Keep project membership out of token authority. Add auth API DTOs and tests without changing project ownership yet. |
-| 3 — RBAC | Add membership and role persistence, backend permission checks, and owner assignment for newly created projects. Preserve existing project/requirement/brief services and histories. Finalize a safe policy for pre-existing projects before turning on access restrictions. |
+| 3 — RBAC | Add membership and role persistence, backend permission checks, and owner assignment for newly created projects. Preserve existing project/requirement/brief services and histories. Add a minimal login/registration gate and bearer-token plumbing now because backend enforcement would otherwise lock the existing frontend out; leave the visual authentication redesign for Milestone 15. |
 | 4 — Invitations/lifecycle | Add hashed single-use expiring invitation tokens, acceptance, removal/leave, ownership transfer, and append-only project audit events. Use database transactions and locking for one-owner invariants. |
 | 5 — Scope matching | Improve candidate matching/classification in the existing AI and integrity pipeline; use only accepted active brief content as baseline. Add matching fixtures and preserve the proposal persistence flow. |
 | 6 — Scope clarification/versioning | Add `NEEDS_CLARIFICATION` through FastAPI, Java, schema/migration, and frontend/API contract boundaries. Record original AI result separately from human resolution; block approval until resolved; add benchmark and regression tests. |
@@ -60,7 +60,7 @@ The requested milestone order remains technically workable. No sequence change i
 | 12 — Versioning/staleness | Add immutable finding-resolution patches and significant-change stale tracking. Integrate project locking/version allocation with the existing brief version service. |
 | 13 — Team & Access | Add the dedicated team screen and avatar stack, wired to authenticated membership APIs. |
 | 14 — Navigation/top bar | Rework `AppLayout` and routes to the specified Intelligence menu and responsive hover/tap/keyboard behavior. |
-| 15 — Auth visuals | Add split-screen login/registration pages using existing logo assets and tab-scoped first-open animation state. |
+| 15 — Auth visuals | Redesign the functional auth gate as split-screen login/registration pages using existing logo assets and tab-scoped first-open animation state. |
 | 16 — Quality/deployment | Validate regression coverage, migrations from a clean and existing schema, Compose startup, frontend responsiveness, and deployment instructions/configuration. |
 
 ## Working tree and baseline validation

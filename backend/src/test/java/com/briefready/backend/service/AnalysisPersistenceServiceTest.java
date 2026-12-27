@@ -27,6 +27,7 @@ class AnalysisPersistenceServiceTest {
         RequirementRelationRepository relations =
                 mock(RequirementRelationRepository.class);
         BriefVersionRepository versions = mock(BriefVersionRepository.class);
+        ProjectMembershipService memberships = mock(ProjectMembershipService.class);
 
         when(projects.save(any(Project.class))).thenAnswer(invocation -> {
             Project project = invocation.getArgument(0);
@@ -56,10 +57,13 @@ class AnalysisPersistenceServiceTest {
 
         AnalysisPersistenceService service = new AnalysisPersistenceService(
                 projects, requirements, evidence, clarifications, relations,
-                versions, new ObjectMapper());
+                versions, new ObjectMapper(), memberships);
         AnalysisResponseDTO response = analysisResponse();
+        UUID ownerId = UUID.randomUUID();
 
-        Project savedProject = service.persistAnalysis("Build login", response);
+        Project savedProject = service.persistAnalysis(
+                "Build login", response, ownerId);
+        verify(memberships).createOwnerMembership(savedProject, ownerId);
 
         ArgumentCaptor<RequirementRelation> relationCaptor =
                 ArgumentCaptor.forClass(RequirementRelation.class);
@@ -116,7 +120,8 @@ class AnalysisPersistenceServiceTest {
                 projects, mock(RequirementRepository.class),
                 mock(EvidenceRepository.class), mock(ClarificationRepository.class),
                 mock(RequirementRelationRepository.class),
-                mock(BriefVersionRepository.class), new ObjectMapper());
+                mock(BriefVersionRepository.class), new ObjectMapper(),
+                mock(ProjectMembershipService.class));
 
         String longOverview = "😀".repeat(201);
         AnalysisResponseDTO response = AnalysisResponseDTO.builder()
@@ -138,7 +143,8 @@ class AnalysisPersistenceServiceTest {
                 projects, mock(RequirementRepository.class),
                 mock(EvidenceRepository.class), mock(ClarificationRepository.class),
                 mock(RequirementRelationRepository.class),
-                mock(BriefVersionRepository.class), new ObjectMapper());
+                mock(BriefVersionRepository.class), new ObjectMapper(),
+                mock(ProjectMembershipService.class));
         AnalysisResponseDTO response = AnalysisResponseDTO.builder()
                 .projectTitle("A concise title for this new software project indeed today generated")
                 .projectOverview("A much longer overview should not be used.")

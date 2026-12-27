@@ -32,7 +32,23 @@ Login body:
 
 Successful registration and login return `accessToken`, `tokenType`, `expiresAt`, and a user identity object. Send the token in `Authorization: Bearer <accessToken>`. Passwords must contain 12–128 characters and fit within BCrypt's 72-byte UTF-8 input limit. Tokens expire after 30 minutes by default (`JWT_TTL` accepts a Spring duration such as `PT30M`). Logout revokes the persisted session immediately. `JWT_SECRET` must be base64-encoded random bytes with at least 32 decoded bytes; generate one with `openssl rand -base64 32` and provide it through deployment secrets.
 
-At this milestone, authentication endpoints are available and the identity filter recognizes bearer tokens. Project API authorization is the next milestone; project-specific access is not enforced yet.
+All application routes require a bearer token except registration, login, and CORS preflight requests. Every project read checks active membership. Project lists and dashboard results include only projects where the account is an active member. Accounts without membership receive `404` for project resources so project IDs do not reveal project existence.
+
+Project permissions:
+
+| Action | Owner | Project Manager | Developer | Viewer |
+|---|---:|---:|---:|---:|
+| Read project, evidence, graph, and history | Yes | Yes | Yes | Yes |
+| Create requirements | Yes | Yes | Yes | No |
+| Edit or propose a requirement change | Yes | Yes | Yes | No |
+| Approve/reject requirements and resolve clarifications | Yes | Yes | No | No |
+| Answer clarifications and record decisions | Yes | Yes | Yes | No |
+| Analyze/review Scope Drift proposals | Yes | Yes | No | No |
+| Delete project or requirements | Yes | No | No | No |
+
+Developer edits to an approved requirement use the existing update path: the approved snapshot is preserved and the edited requirement returns to `PENDING` for manager review. New projects created by `POST /api/v1/analysis` assign the authenticated creator as Owner in the same persistence transaction.
+
+Projects created before account support have no creator attribution. To map those legacy projects, set `LEGACY_PROJECT_OWNER_EMAIL` to an existing registered account email; startup assigns only projects with no active membership to that account. Without this setting, legacy projects remain stored but inaccessible until an operator maps them. Team invitations and membership changes are added in the next milestone.
 
 ## Analysis
 

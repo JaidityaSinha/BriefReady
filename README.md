@@ -117,6 +117,7 @@ Open [http://localhost:5173](http://localhost:5173).
 | `GROQ_API_KEY` | AI service | API key required for live AI analysis |
 | `JWT_SECRET` | API | Base64-encoded random secret of at least 32 bytes for signing access tokens; generate with `openssl rand -base64 32` |
 | `JWT_TTL` | API | Access token lifetime as a duration; defaults to `PT30M` |
+| `LEGACY_PROJECT_OWNER_EMAIL` | API | Optional existing account email to assign ownership of projects created before authentication |
 | `AI_SERVICE_URL` | API | Base URL of the AI service |
 | `FRONTEND_ORIGIN` | API | Allowed frontend origin for browser requests |
 | `VITE_API_BASE_URL` | Frontend build/dev | API base URL, including `/api/v1`; defaults to local port 8080 |

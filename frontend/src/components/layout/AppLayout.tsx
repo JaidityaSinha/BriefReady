@@ -16,9 +16,11 @@ import {
     Info,
     PanelLeftClose,
     PanelLeftOpen,
+    LogOut,
 } from "lucide-react";
 import { MoonStars, Sun } from "@phosphor-icons/react";
-import { Link, NavLink, Outlet } from "react-router-dom";
+import { Link, NavLink, Outlet, useNavigate } from "react-router-dom";
+import { useAuth } from "../../contexts/useAuth";
 import Magnetic from "../ui/Magnetic";
 import "./AppLayout.css";
 
@@ -41,6 +43,8 @@ const navigationFlightDuration = 1250;
 const brandAnimationDuration = 1800;
 
 function AppLayout() {
+    const { logout } = useAuth();
+    const navigate = useNavigate();
     const navigationRef = useRef<HTMLElement>(null);
     const topNavigationRef = useRef<HTMLElement>(null);
     const navigationFlightRef = useRef<HTMLDivElement>(null);
@@ -432,6 +436,18 @@ function AppLayout() {
                     )}
 
                     <div className="topbar-actions">
+                        <button
+                            className="auth-logout"
+                            type="button"
+                            onClick={() => {
+                                void logout()
+                                    .catch(() => undefined)
+                                    .finally(() => navigate("/login", { replace: true }));
+                            }}
+                        >
+                            <LogOut size={15} aria-hidden="true" />
+                            <span>Sign out</span>
+                        </button>
                         <button
                             className="theme-toggle"
                             type="button"

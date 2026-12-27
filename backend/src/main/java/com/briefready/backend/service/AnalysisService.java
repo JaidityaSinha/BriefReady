@@ -7,6 +7,8 @@ import com.briefready.backend.dto.response.PersistedAnalysisResponseDTO;
 import com.briefready.backend.dto.response.RequirementAnalysisDTO;
 import org.springframework.stereotype.Service;
 
+import java.util.UUID;
+
 @Service
 public class AnalysisService {
 
@@ -27,7 +29,8 @@ public class AnalysisService {
         this.analysisPersistenceService = analysisPersistenceService;
     }
 
-    public PersistedAnalysisResponseDTO analyze(AnalysisRequest request) {
+    public PersistedAnalysisResponseDTO analyze(
+            AnalysisRequest request, UUID ownerUserId) {
 
         AnalysisResponseDTO response = aiServiceClient.analyze(request);
 
@@ -38,7 +41,7 @@ public class AnalysisService {
         validateEvidence(request.getProjectRequest(), response);
 
         var project = analysisPersistenceService.persistAnalysis(
-                request.getProjectRequest(), response);
+                request.getProjectRequest(), response, ownerUserId);
 
         return PersistedAnalysisResponseDTO.builder()
                 .projectId(project.getId())

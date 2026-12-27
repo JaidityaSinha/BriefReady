@@ -35,10 +35,11 @@ class AnalysisServiceTest {
                         .build()))
                 .build();
         UUID projectId = UUID.randomUUID();
+        UUID userId = UUID.randomUUID();
 
         when(aiServiceClient.analyze(any(AnalysisRequest.class)))
                 .thenReturn(analysis);
-        when(persistenceService.persistAnalysis(anyString(), same(analysis)))
+        when(persistenceService.persistAnalysis(anyString(), same(analysis), eq(userId)))
                 .thenReturn(Project.builder().id(projectId).build());
 
         AnalysisService service = new AnalysisService(
@@ -49,11 +50,11 @@ class AnalysisServiceTest {
         AnalysisRequest request = new AnalysisRequest();
         request.setProjectRequest("Build login");
 
-        PersistedAnalysisResponseDTO result = service.analyze(request);
+        PersistedAnalysisResponseDTO result = service.analyze(request, userId);
 
         assertEquals(projectId, result.getProjectId());
         assertEquals(analysis, result.getAnalysis());
-        verify(persistenceService).persistAnalysis("Build login", analysis);
+        verify(persistenceService).persistAnalysis("Build login", analysis, userId);
     }
 
     @Test
@@ -85,7 +86,8 @@ class AnalysisServiceTest {
         request.setProjectRequest("Build login");
 
         org.junit.jupiter.api.Assertions.assertThrows(
-                IllegalStateException.class, () -> service.analyze(request));
+                IllegalStateException.class,
+                () -> service.analyze(request, UUID.randomUUID()));
         verifyNoInteractions(persistenceService);
     }
 }

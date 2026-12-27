@@ -519,6 +519,26 @@
     margin-left: auto;
 }
 
+.auth-logout {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    min-height: 36px;
+    margin-right: 10px;
+    padding: 0 10px;
+    border: 1px solid var(--color-border);
+    border-radius: 9px;
+    background: var(--color-surface);
+    color: var(--color-primary);
+    font: inherit;
+    font-size: 0.82rem;
+    cursor: pointer;
+}
+
+.auth-logout:hover {
+    border-color: var(--color-focus);
+}
+
 .top-navigation .nav-link {
     justify-content: center;
     gap: 0;

@@ -20,6 +20,9 @@ public class ProjectDeletionService {
     private final BriefVersionRepository briefVersionRepository;
     private final ScopeChangeRepository scopeChangeRepository;
     private final ProjectMembershipRepository membershipRepository;
+    private final ProjectInvitationRepository invitationRepository;
+    private final OwnershipTransferRepository transferRepository;
+    private final ProjectAuditEventRepository auditRepository;
 
     public ProjectDeletionService(
             ProjectRepository projectRepository,
@@ -30,7 +33,10 @@ public class ProjectDeletionService {
             RequirementRelationRepository relationRepository,
             BriefVersionRepository briefVersionRepository,
             ScopeChangeRepository scopeChangeRepository,
-            ProjectMembershipRepository membershipRepository) {
+            ProjectMembershipRepository membershipRepository,
+            ProjectInvitationRepository invitationRepository,
+            OwnershipTransferRepository transferRepository,
+            ProjectAuditEventRepository auditRepository) {
         this.projectRepository = projectRepository;
         this.requirementRepository = requirementRepository;
         this.evidenceRepository = evidenceRepository;
@@ -40,6 +46,9 @@ public class ProjectDeletionService {
         this.briefVersionRepository = briefVersionRepository;
         this.scopeChangeRepository = scopeChangeRepository;
         this.membershipRepository = membershipRepository;
+        this.invitationRepository = invitationRepository;
+        this.transferRepository = transferRepository;
+        this.auditRepository = auditRepository;
     }
 
     @Transactional
@@ -64,6 +73,9 @@ public class ProjectDeletionService {
                         .findByProjectIdOrderByCreatedAtDesc(projectId));
         requirementRepository.deleteAll(
                 requirementRepository.findByProjectId(projectId));
+        invitationRepository.deleteByProjectId(projectId);
+        transferRepository.deleteByProjectId(projectId);
+        auditRepository.deleteByProjectId(projectId);
         membershipRepository.deleteByProjectId(projectId);
 
         projectRepository.delete(project);

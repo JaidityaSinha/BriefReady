@@ -13,6 +13,10 @@ public interface ProjectMembershipRepository
     Optional<ProjectMembership> findByProjectIdAndUserIdAndActiveTrue(
             UUID projectId, UUID userId);
 
+    Optional<ProjectMembership> findByProjectIdAndUserId(UUID projectId, UUID userId);
+
+    List<ProjectMembership> findByProjectIdAndActiveTrueOrderByJoinedAtAsc(UUID projectId);
+
     List<ProjectMembership> findByUserIdAndActiveTrue(UUID userId);
 
     boolean existsByProjectIdAndActiveTrue(UUID projectId);

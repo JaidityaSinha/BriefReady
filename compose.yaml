@@ -96,6 +96,7 @@ services:
 
         echo "Applying V4..."
         psql -v ON_ERROR_STOP=1 -f /migrations/V4__project_memberships.sql
+        psql -v ON_ERROR_STOP=1 -f /migrations/V5__project_team_lifecycle.sql
 
         echo "Database migrations completed successfully."
     networks:

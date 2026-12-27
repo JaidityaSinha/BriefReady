@@ -156,3 +156,36 @@ Only approved requirements, resolved clarifications, and approved decisions are 
 Every effective requirement edit, approval change, clarification answer/resolution, or decision creates a new immutable brief version. No-op edits do not create a version. Invalid request bodies return `400`; missing projects/resources return `404`; invalid workflow transitions return `409`.
 
 The backend permits browser requests from `http://localhost:5173` by default. Set `FRONTEND_ORIGIN` to the deployed frontend origin. The frontend API base URL is configurable with `VITE_API_BASE_URL` and defaults to `http://localhost:8080/api/v1`.
+
+# Team and access
+
+All project team routes require a bearer token. Project membership is checked by
+the backend on every request. Members can list active members; Owners and Project
+Managers can view invitation history and project audit events.
+
+| Method | Path | Purpose |
+| --- | --- | --- |
+| GET | `/api/v1/projects/{projectId}/team/members` | List active members and roles |
+| PUT | `/api/v1/projects/{projectId}/team/members/{userId}/role` | Change a non-Owner member role |
+| DELETE | `/api/v1/projects/{projectId}/team/members/{userId}` | Remove a member while retaining history |
+| POST | `/api/v1/projects/{projectId}/team/leave` | Leave a project (an Owner must transfer first) |
+| POST | `/api/v1/projects/{projectId}/team/invitations` | Invite by email with `{ "email": "...", "role": "DEVELOPER" }` |
+| GET | `/api/v1/projects/{projectId}/team/invitations` | List invitation state (never returns tokens) |
+| POST | `/api/v1/projects/{projectId}/team/invitations/{invitationId}/revoke` | Revoke a pending invitation |
+| POST | `/api/v1/team/invitations/accept` | Accept with `{ "token": "..." }` while signed in as the invited email |
+| POST | `/api/v1/projects/{projectId}/team/ownership-transfers` | Propose transfer with `{ "userId": "..." }` |
+| POST | `/api/v1/team/ownership-transfers/accept` | Recipient accepts with `{ "token": "..." }` |
+| POST | `/api/v1/projects/{projectId}/team/ownership-transfers/{transferId}/revoke` | Revoke a pending transfer |
+| GET | `/api/v1/projects/{projectId}/team/audit` | Read team lifecycle audit history |
+
+New invitation and transfer responses contain a one-time `acceptanceUrl`. The
+raw random token is not persisted; only its SHA-256 hash is stored. Tokens are
+single-use and expire after seven days. Acceptance returns `410 Gone` when an
+expired token is first presented and persists its `EXPIRED` state. Invitations
+have `PENDING`, `ACCEPTED`, `EXPIRED`, or `REVOKED` state.
+
+Owners can invite Project Managers, Developers, and Viewers. Project Managers
+can invite and manage Developers and Viewers only. Only an Owner can initiate a
+transfer, and the recipient must already be an active member. Acceptance makes
+the former Owner a Project Manager. Removal and leaving deactivate membership
+immediately while preserving audit and project contribution records.

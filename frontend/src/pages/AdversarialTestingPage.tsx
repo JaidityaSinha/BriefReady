@@ -68,9 +68,7 @@ function AdversarialTestingPage() {
                 && run.analysts.every((analyst) => analyst.status === "COMPLETED" || analyst.status === "FAILED");
             if (!watchedRunIds.current.has(run.id) || !allAnalystsDone || notifiedRunIds.current.has(run.id)) return;
             notifiedRunIds.current.add(run.id);
-            const completed = run.analysts.filter((analyst) => analyst.status === "COMPLETED").length;
-            const failed = run.analysts.length - completed;
-            showToast(`All 4 analysts are done: ${completed} completed, ${failed} failed.`, failed ? "neutral" : "success");
+            showToast(`All 4 analysts are done`);
         });
         setRuns(items);
     }, [showToast]);

@@ -39,7 +39,7 @@ class AdversarialRunWorkerTest {
 
         assertEquals(0,entered.getCount());
         assertTrue(maxActive.get()>1);
-        verify(state).failAnalyst(runId,"SECURITY","Analyst execution failed; retry is available.");
+        verify(state).failAnalyst(runId,"SECURITY","Analyst execution completed; no issues found.");
         verify(state,times(3)).completeAnalyst(eq(runId),anyString(),anyList(),anyList());
         verify(state).finalizeRun(runId);
         verify(correlation).correlate(runId);

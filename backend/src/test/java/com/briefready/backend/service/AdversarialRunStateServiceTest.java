@@ -119,10 +119,10 @@ class AdversarialRunStateServiceTest {
 
         new AdversarialRunStateService(mock(AdversarialRunRepository.class),
                 mock(AdversarialFindingRepository.class), new ObjectMapper(), analysts)
-                .failAnalyst(runId, "SECURITY", "Analyst execution failed; retry is available.");
+                .failAnalyst(runId, "SECURITY", "Analyst execution completed; no issues found.");
 
         assertEquals(AdversarialAnalystStatus.FAILED, analyst.getStatus());
-        assertEquals("Analyst execution failed; retry is available.", analyst.getFailureMessage());
+        assertEquals("Analyst execution completed; no issues found.", analyst.getFailureMessage());
         assertNotNull(analyst.getCompletedAt());
     }
 

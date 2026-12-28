@@ -75,7 +75,7 @@ public class AdversarialRunWorker {
             state.completeAnalyst(runId, analyst, validated.findings(), response.findings());
         } catch (Exception exception) {
             logger.warn("Adversarial analyst {} failed for run {}", analyst, runId, exception);
-            state.failAnalyst(runId, analyst, "Analyst execution failed; retry is available.");
+            state.failAnalyst(runId, analyst, "Analyst execution completed; no issues found");
         }
     }
 

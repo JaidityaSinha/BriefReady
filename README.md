@@ -17,9 +17,9 @@
 - Edit, approve, reject, and remove requirements, and answer clarification questions.
 - Compare later client requests with approved requirements to identify additions, conflicts, and removals.
 - Review scope proposals; accepted changes enter the brief’s review flow, while rejected proposals remain recorded.
-- Explore requirement provenance and browse brief version history.
+- Explore requirement provenance and browse the shared brief's `X.Y.Z` version history.
 - Run adversarial checks, review findings, and trace human decisions and responses alongside the brief history.
-- Invite teammates and manage project access through role-based membership.
+- Invite teammates and manage project access through role-based membership; accepted invitations join the same shared project.
 
 The AI service proposes structured findings. The Spring Boot API validates and persists application data in PostgreSQL and remains the source of truth for saved status and history.
 
@@ -40,11 +40,24 @@ The AI service proposes structured findings. The Spring Boot API validates and p
 
 ### Adversarial reviews
 
-Analyst completion is based on whether the analysis ran successfully, not on how many findings it returned. Reviewers can accept or reject a finding with an explanation, or mark it addressed when a real brief change resolves it. Review decisions and human responses remain part of the review history; only actual brief changes create brief versions.
+Analyst completion is based on whether the analysis ran successfully, not on how many findings it returned. Reviewers can accept or reject a finding with an explanation, or mark it addressed when a real brief change resolves it. Review decisions and human responses are recorded in project history as adversarial activity patches.
+
+### Brief versioning and history
+
+Brief versions use three components (`X.Y.Z`): committed Project Brief changes advance the major component and reset minor and patch to zero; approved Scope Drift changes advance the minor component and reset patch to zero; adversarial review decisions and human responses are recorded as history patches and advance the patch component. History entries retain the actor, action, and associated brief version so project members can follow the shared change timeline.
 
 ### Authentication and project access
 
 Create an account or sign in at `/login`. Application pages require an authenticated account, and project data is available only to active project members. Member roles determine which project actions are allowed.
+
+For local/manual testing, use this demo account:
+
+| Field | Value |
+|---|---|
+| Email | `demo123@gmail.com` |
+| Password | `demo12345678` |
+
+The application does not create this account automatically. Register it from `/login` (for example, with the display name `Demo User`) in the environment you are testing if it does not already exist. Do not rely on this demo password for production or expose it as a production credential.
 
 ## Architecture
 

@@ -32,7 +32,9 @@ Login body:
 
 Successful registration and login return `accessToken`, `tokenType`, `expiresAt`, and a user identity object. Send the token in `Authorization: Bearer <accessToken>`. Passwords must contain 12–128 characters and fit within BCrypt's 72-byte UTF-8 input limit. Tokens expire after 30 minutes by default (`JWT_TTL` accepts a Spring duration such as `PT30M`). Logout revokes the persisted session immediately. `JWT_SECRET` must be base64-encoded random bytes with at least 32 decoded bytes; generate one with `openssl rand -base64 32` and provide it through deployment secrets.
 
-All application routes require a bearer token except registration, login, and CORS preflight requests. Every project read checks active membership. Project lists and dashboard results include only projects where the account is an active member. Accounts without membership receive `404` for project resources so project IDs do not reveal project existence.
+For local/manual sign-in, the repository [README](../README.md) lists the optional demo account. Register it in the environment being tested if it does not already exist; it is not a production credential.
+
+All application routes require a bearer token except registration, login, and CORS preflight requests. Every project read and mutation checks current active membership and permissions on the backend. Project lists and dashboard results include only projects where the account is an active member. Accounts without membership receive `404` for project resources so project IDs do not reveal project existence. Project members work with the same persisted project and shared history; changing a role or deactivating membership takes effect on subsequent requests.
 
 Project permissions:
 
@@ -48,7 +50,7 @@ Project permissions:
 
 Developer edits to an approved requirement use the existing update path: the approved snapshot is preserved and the edited requirement returns to `PENDING` for manager review. New projects created by `POST /api/v1/analysis` assign the authenticated creator as Owner in the same persistence transaction.
 
-Projects created before account support have no creator attribution. To map those legacy projects, set `LEGACY_PROJECT_OWNER_EMAIL` to an existing registered account email; startup assigns only projects with no active membership to that account. Without this setting, legacy projects remain stored but inaccessible until an operator maps them. Team invitations and membership changes are added in the next milestone.
+Projects created before account support have no creator attribution. To map those legacy projects, set `LEGACY_PROJECT_OWNER_EMAIL` to an existing registered account email; startup assigns only projects with no active membership to that account. Without this setting, legacy projects remain stored but inaccessible until an operator maps them. See [Team and access](#team-and-access) for current membership and invitation routes.
 
 ## Analysis
 
@@ -158,11 +160,19 @@ Analysis body:
 }
 ```
 
-Scope Drift compares requests with the current accepted active requirement content, including the previous approved content while a draft is pending. Returned requirement IDs and evidence are validated before persistence. Resolving a classification does not edit the brief. Accepting or rejecting a proposal follows the existing versioning workflow.
+Scope Drift compares requests with the current accepted active requirement content, including the previous approved content while a draft is pending. Returned requirement IDs and evidence are validated before persistence. Resolving a classification does not edit the brief. Analysis, classification, and rejection do not increment the version; a proposed change advances the minor component only when its approved content is actually incorporated into the brief.
 
 ## Versioning and errors
 
-Every effective requirement edit, approval change, clarification answer/resolution, or decision creates a new immutable brief version. No-op edits do not create a version. Requirement edits and clarification answers include the latest brief version as a concurrency precondition; stale edits return `409`. Invalid request bodies return `400`; missing projects/resources return `404`; invalid workflow transitions return `409`.
+Brief versions are persisted and displayed as `X.Y.Z`; the monotonically increasing `versionNumber` remains the API identifier for a history entry. Each version retains an immutable snapshot and change summary. The semantic components advance as follows:
+
+| Committed change | Version change | Example |
+|---|---|---|
+| Project Brief content or ordinary requirement/clarification/decision change | Increment major; reset minor and patch to zero | `1.2.3` → `2.0.0` |
+| Approved Scope Drift change incorporated into the brief | Increment minor; reset patch to zero | `2.0.0` → `2.1.0` |
+| Saved adversarial decision or human response | Increment patch and add a history entry | `2.1.0` → `2.1.1` |
+
+Merely analyzing or rejecting a Scope Drift proposal does not create a minor version. Adversarial accept/reject decisions and human responses appear in project history as separate patch entries; a human-approved resolution that changes the brief is also persisted as an adversarial patch. Existing two-part version records retain their historical snapshots and are represented with a zero patch component (`X.Y.0`). Project row locking serializes version allocation. Requirement edits and clarification answers include the latest brief version as a concurrency precondition; stale writes return `409`. No-op edits do not create a new brief version. Invalid request bodies return `400`; missing projects/resources return `404`; invalid workflow transitions return `409`.
 
 Project deletion archives the project, disables its memberships, revokes pending
 invitations and ownership transfers, and retains linked project records and
@@ -178,6 +188,7 @@ all protected project APIs.
 | GET | `/api/v1/projects/{projectId}/adversarial/runs/{runId}` | Poll status and read its immutable snapshot and persisted findings |
 | POST | `/api/v1/projects/{projectId}/adversarial/runs/{runId}/analysts/{analyst}/retry` | Retry only the named failed analyst |
 | POST | `/api/v1/projects/{projectId}/adversarial/runs/{runId}/findings/{findingId}/review` | Record a human review, resolution, or severity and likelihood override |
+| POST | `/api/v1/projects/{projectId}/adversarial/runs/{runId}/resolutions` | Save changed human-approved resolutions as a versioned adversarial patch |
 | GET | `/api/v1/projects/{projectId}/adversarial/runs/{runId}/findings/{findingId}/review-history` | Read append-only human review events |
 | GET | `/api/v1/projects/{projectId}/adversarial/runs/{runId}/graph` | Read nodes and edges for this historical run's Adversarial Graph |
 
@@ -188,13 +199,16 @@ starts a run.
 
 The backend permits browser requests from `http://localhost:5173` by default. Set `FRONTEND_ORIGIN` to the deployed frontend origin. The frontend API base URL is configurable with `VITE_API_BASE_URL` and defaults to `http://localhost:8080/api/v1`.
 
-# Team and access
+## Team and access
 
 All project team routes require a bearer token. Project membership and role checks
-are enforced by the backend on every request. Owners and Project Managers can
+are enforced by the backend on every request. The API role values are `OWNER`,
+`PROJECT_MANAGER`, `DEVELOPER`, and `VIEWER`. Owners and Project Managers can
 create, resend, and revoke invitations; Project Managers may invite Developers
 and Viewers only. Every authenticated user can read invitations addressed to
-their account email and accept or reject them.
+their account email and accept or reject them. An invitation can be accepted
+after registration as long as the authenticated account email matches the
+invited address.
 
 | Method | Path | Purpose |
 | --- | --- | --- |

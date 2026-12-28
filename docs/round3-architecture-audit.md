@@ -3,6 +3,8 @@
 **Milestone:** 1 — architecture audit, implementation plan, and database/API compatibility review
 **Audited:** 2026-12-27
 
+> This is a point-in-time audit of the repository as it existed on the date above. Its compatibility findings and proposed milestones are historical, not descriptions of the current application. For current behavior and API routes, see the [repository README](../README.md) and [application API guide](application-api.md).
+
 ## Current architecture
 
 - `frontend/` is a React 19, TypeScript, Vite single-page application. `App.tsx` routes overview, brief, brief history, provenance graph, and scope drift pages under `AppLayout`. `projectApi.ts` is the shared Axios API boundary. The provenance graph is its own React Flow page and renders persisted nodes and relations.

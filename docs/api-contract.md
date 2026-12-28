@@ -1,5 +1,7 @@
 # BriefReady API Contract
 
+This document covers the AI service's analysis request and response contract only; it is not the Spring Boot application API reference. For current authentication, project, Team Access, history, and versioning routes, see [`application-api.md`](application-api.md). This is the initial AI-contract specification and does not define project membership or persistence behavior.
+
 **Version:** 1.0  
 **Status:** Initial implementation contract
 

@@ -4,6 +4,8 @@ import com.briefready.backend.enums.ProjectRole;
 import com.briefready.backend.exception.InvitationDeliveryException;
 import jakarta.mail.MessagingException;
 import jakarta.mail.internet.MimeMessage;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.mail.javamail.JavaMailSender;
@@ -16,6 +18,7 @@ import java.time.format.DateTimeFormatter;
 
 @Service
 public class InvitationEmailService {
+    private static final Logger log = LoggerFactory.getLogger(InvitationEmailService.class);
     private static final DateTimeFormatter EXPIRY_FORMAT =
             DateTimeFormatter.ofPattern("MMMM d, yyyy 'at' h:mm a 'UTC'");
 
@@ -24,21 +27,24 @@ public class InvitationEmailService {
     private final String fromAddress;
 
     public InvitationEmailService(ObjectProvider<JavaMailSender> mailSenders,
-            @Value("${spring.mail.host:}") String smtpHost,
-            @Value("${invitation.email.from:}") String fromAddress) {
+                                  @Value("${spring.mail.host:}") String smtpHost,
+                                  @Value("${invitation.email.from:}") String fromAddress) {
         this.mailSenders = mailSenders;
         this.smtpHost = smtpHost;
         this.fromAddress = fromAddress;
     }
 
     public void sendInvitation(String recipient, String projectName, String inviterName,
-            ProjectRole role, LocalDateTime expiresAt, String acceptanceUrl) {
+                               ProjectRole role, LocalDateTime expiresAt, String acceptanceUrl) {
         if (!StringUtils.hasText(smtpHost) || !StringUtils.hasText(fromAddress)) {
+            log.error("Invitation email not configured: smtpHostSet={}, fromAddressSet={}",
+                    StringUtils.hasText(smtpHost), StringUtils.hasText(fromAddress));
             throw new InvitationDeliveryException(
                     "Invitation email is not configured. Configure SMTP_HOST and INVITATION_FROM_EMAIL.");
         }
         JavaMailSender mailSender = mailSenders.getIfAvailable();
         if (mailSender == null) {
+            log.error("Invitation email not configured: no JavaMailSender bean available");
             throw new InvitationDeliveryException(
                     "Invitation email is not configured. Configure the SMTP environment variables.");
         }
@@ -75,13 +81,15 @@ public class InvitationEmailService {
                               </div>
                             </div>
                             """.formatted(safeInviterName, safeProjectName, escapeHtml(roleName),
-                                    escapeHtml(expiry), escapeHtml(acceptanceUrl),
-                                    escapeHtml(acceptanceUrl), escapeHtml(acceptanceUrl)));
+                            escapeHtml(expiry), escapeHtml(acceptanceUrl),
+                            escapeHtml(acceptanceUrl), escapeHtml(acceptanceUrl)));
             mailSender.send(message);
         } catch (MessagingException | RuntimeException exception) {
             if (exception instanceof InvitationDeliveryException deliveryException) {
                 throw deliveryException;
             }
+            log.error("Invitation email delivery failed for project '{}' via host '{}': {}",
+                    projectName, smtpHost, exception.toString(), exception);
             throw new InvitationDeliveryException(
                     "The invitation email could not be delivered. Please try again later.", exception);
         }

@@ -1141,6 +1141,7 @@
 .app-layout .topbar-brand.brand--animating .brand-logo-piece--tagline { animation:brand-tagline-arrive 300ms ease-out 1250ms both; }
 .app-layout .top-navigation { position:absolute; left:50%; display:flex; flex:0 1 auto; align-items:center; justify-content:center; gap:14px; min-width:0; margin:0; transform:translateX(calc(-50% - 76px)); }
 .app-layout .top-navigation--flying { opacity:0; pointer-events:none; }
+.app-layout .top-navigation--flying .nav-link,.app-layout .top-navigation--flying .top-nav-initial,.app-layout .top-navigation--flying .top-nav-label { transition:none!important; }
 .app-layout .top-navigation .nav-link { justify-content:center; gap:0; min-width:44px; max-width:44px; min-height:42px; padding:0 10px; overflow:hidden; border:1px solid transparent; border-radius:11px; white-space:nowrap; }
 .app-layout .top-navigation .nav-link.active,.app-layout .top-navigation .nav-link:is(:hover,:focus-visible),.app-layout .top-navigation--expanded .nav-link { max-width:180px; border-color:var(--color-border); background:var(--color-primary-soft); color:var(--color-primary); }
 .app-layout .top-navigation .top-nav-label { max-width:0; overflow:hidden; opacity:0; transition:max-width 150ms ease,opacity 140ms ease; }
@@ -1154,7 +1155,6 @@
 .app-layout .top-nav-dropdown a { padding:9px 10px; border-radius:7px; color:var(--color-text); font-family:var(--font-body); font-size:var(--font-size-meta); font-weight:var(--font-weight-medium); line-height:1.4; text-decoration:none; }
 .app-layout .top-nav-dropdown a:hover,.app-layout .top-nav-dropdown a.active { background:var(--color-background); }
 .app-layout .topbar-actions { display:flex; flex:0 0 auto; align-items:center; justify-content:flex-end; gap:7px; margin-left:auto; }
-.app-layout .topbar-project-switcher { width:clamp(100px,12vw,170px); min-width:88px; height:36px; padding:6px 8px; border:1px solid var(--color-border); border-radius:9px; background:var(--color-surface); color:var(--color-text); }
 .app-layout .team-avatar-stack { display:flex; align-items:center; min-height:36px; padding:2px 5px; border:0; border-radius:20px; background:transparent; color:var(--color-text); cursor:pointer; }
 .app-layout .team-avatar-stack__avatar,.app-layout .team-avatar-stack__more { display:grid; width:30px; height:30px; flex:none; place-items:center; margin-left:-6px; border:2px solid var(--color-surface); border-radius:50%; background:var(--color-primary); color:var(--color-surface); font-size:11px; font-weight:700; transition:transform 140ms ease; }
 .app-layout .team-avatar-stack__avatar:first-child { margin-left:0; }
@@ -1183,7 +1183,6 @@
     .app-layout .topbar-brand { width:126px; }
     .app-layout .topbar-brand .brand-logo-shell { width:120px; height:43px; }
     .app-layout .topbar-actions { gap:3px; }
-    .app-layout .topbar-project-switcher { width:110px; }
 }
 @media(max-width:760px) {
     .app-layout .sidebar { width:70px; min-width:70px; padding:16px 8px; }
@@ -1202,14 +1201,12 @@
     .app-layout .topbar-brand .brand-logo-shell { width:122px; height:44px; }
     .app-layout .top-navigation { position:static; flex:0 1 auto; justify-content:center; gap:8px; min-width:0; transform:none; }
     .app-layout .topbar-actions { flex:0 0 auto; margin-left:auto; }
-    .app-layout .topbar-project-switcher { width:100px; }
     .app-layout .top-navigation .nav-link { min-width:40px; max-width:40px; }
 }
 @media(max-width:520px) {
     .app-layout .topbar { gap:4px; padding-inline:7px; }
     .app-layout .topbar-brand { width:94px; }
     .app-layout .topbar-brand .brand-logo-shell { width:92px; height:34px; }
-    .app-layout .topbar-project-switcher { width:78px; min-width:72px; padding-inline:4px; font-size:11px; }
     .app-layout .topbar-actions .theme-toggle { min-width:35px; padding:5px; }
     .app-layout .topbar-actions .theme-toggle__label { display:none; }
     .app-layout .team-avatar-stack__avatar { width:26px; height:26px; }

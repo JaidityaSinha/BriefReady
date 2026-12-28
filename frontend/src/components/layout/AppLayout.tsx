@@ -55,8 +55,9 @@ interface NavigationFlight {
     top: number;
 }
 
-const navigationFlightDuration = 1250;
-const brandAnimationDuration = 1800;
+const navigationFlightDuration = 1550;
+const brandAnimationDuration = 1550;
+
 const projectRoleLabels: Record<TeamMember["role"], string> = {
     OWNER: "Owner",
     PROJECT_MANAGER: "Project Manager",
@@ -320,7 +321,6 @@ function AppLayout() {
         const flightLayer = navigationFlightRef.current;
         if (!topNavigation || !flightLayer) return;
 
-        topNavigation.classList.add("top-navigation--expanded");
         const targetPositions = new Map(
             flyingInitials.map(({ id }) => {
                 const target = topNavigation.querySelector<HTMLElement>(
@@ -338,7 +338,6 @@ function AppLayout() {
                 ] as const;
             }),
         );
-        topNavigation.classList.remove("top-navigation--expanded");
 
         const animations = flyingInitials.flatMap(({ id, left, top }) => {
             const initial = flightLayer.querySelector<HTMLElement>(
@@ -353,12 +352,20 @@ function AppLayout() {
                 [
                     { transform: "translate(-50%, -50%) scale(1)" },
                     {
+                        offset: 0.72,
+                        transform: `translate(${offsetX - 28}px, ${offsetY}px) translate(-50%, -50%) scale(0.9)`,
+                    },
+                    {
+                        offset: 0.86,
+                        transform: `translate(${offsetX}px, ${offsetY}px) translate(-50%, -50%) scale(0.9)`,
+                    },
+                    {
                         transform: `translate(${offsetX}px, ${offsetY}px) translate(-50%, -50%) scale(0.9)`,
                     },
                 ],
                 {
                     duration: navigationFlightDuration,
-                    easing: "cubic-bezier(0.16, 1, 0.3, 1)",
+                    easing: "cubic-bezier(0.42, 0, 0.58, 1)",
                     fill: "forwards",
                 },
             )];
@@ -366,7 +373,6 @@ function AppLayout() {
 
         const timer = window.setTimeout(() => {
             setFlyingInitials([]);
-            setCompactNavExpanded(true);
         }, navigationFlightDuration);
         return () => {
             window.clearTimeout(timer);
@@ -440,7 +446,7 @@ function AppLayout() {
 
         setBrandAnimating(!prefersReducedMotion);
         setFlyingInitials(prefersReducedMotion ? [] : flights);
-        setCompactNavExpanded(prefersReducedMotion || flights.length === 0);
+        setCompactNavExpanded(true);
         setSidebarCollapsed(true);
     }
 
@@ -663,9 +669,6 @@ function AppLayout() {
                         </div>
                     )}
                     <div className="topbar-actions">
-                        {sidebarCollapsed && projects.length > 0 && <select className="topbar-project-switcher" aria-label="Switch project" value={projectId} onChange={(event) => setParams({ projectId: event.target.value }, { replace: true })}>
-                            {projects.map((project) => <option key={project.id} value={project.id}>{project.name}</option>)}
-                        </select>}
                         <div
                             className="team-avatar-preview"
                             ref={teamAvatarRegionRef}

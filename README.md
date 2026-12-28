@@ -1,14 +1,24 @@
 <p align="left">   <img src="https://img.shields.io/badge/Java-25-orange?logo=openjdk" alt="Java 25"/>   <img src="https://img.shields.io/badge/Spring%20Boot-4-brightgreen?logo=springboot" alt="Spring Boot"/>   <img src="https://img.shields.io/badge/FastAPI-Python-009688?logo=fastapi" alt="FastAPI"/>   <img src="https://img.shields.io/badge/React-19-61DAFB?logo=react" alt="React"/>   <img src="https://img.shields.io/badge/TypeScript-5-3178C6?logo=typescript" alt="TypeScript"/>   <img src="https://img.shields.io/badge/PostgreSQL-Database-4169E1?logo=postgresql" alt="PostgreSQL"/> </p>
 
-<img width="1920" height="1080" alt="image" src="https://github.com/user-attachments/assets/32a52055-3587-463e-adc9-48871a9602e1" /> <img width="1920" height="1080" alt="Screenshot 2026-12-23 193711" src="https://github.com/user-attachments/assets/e02ca536-fd34-4fd9-acf3-53b59fa2a066" />
+<img width="1851" height="927" alt="Screenshot 2026-12-28 171340" src="https://github.com/user-attachments/assets/8b4dff5d-9936-411e-bf59-fbf89d85aa47" />
+
 
 
 # BriefReady
 
+### Clarity Before Commitment.
 
-**BriefReady turns client requests into an evidence-backed project brief.** It helps teams separate confirmed scope from AI suggestions, review proposed scope changes, and keep decisions and brief versions traceable.
+Turn informal client requests into structured,
+evidence-backed project briefs.
 
-**Live application:** [www.briefready.in](https://www.briefready.in)
+[Live Demo: www.briefready.in](https://www.briefready.in)
+
+<img width="1837" height="927" alt="Screenshot 2026-12-28 171643" src="https://github.com/user-attachments/assets/c18a82f3-a9e6-4882-9090-83a788403cc5" />
+
+## The Product
+
+<img width="1878" height="1118" alt="briefready_readme_2x2" src="https://github.com/user-attachments/assets/6d901510-0bb4-4b67-b95a-f998b2e3fbe1" />
+
 
 ## What it does
 
@@ -243,3 +253,7 @@ npm run build
 # Backend
 .\mvnw.cmd test
 ```
+
+### Icon Attribution
+
+Animal avatar icons used in BriefReady are provided by **Magnific AI, S.L.U.**, registered in the Commercial Registry of Málaga, Volume 4994, Sheet 217, Page MA-113059, Tax Number B-93183366, with registered office at 13 Molina Lario Street, 5th Floor, 29015 Málaga, Spain.

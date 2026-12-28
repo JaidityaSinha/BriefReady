@@ -3,10 +3,16 @@ import os
 import unittest
 from types import SimpleNamespace
 from unittest.mock import patch
+from fastapi import HTTPException
 
 os.environ.setdefault("GROQ_API_KEY", "test-key")
 
-from services.adversarial_service import analyze_adversarial_brief, correlate_adversarial_findings
+from api.adversarial import AdversarialBriefRequest, analyze_adversarial
+from services.adversarial_service import (
+    InvalidAdversarialResponseError,
+    analyze_adversarial_brief,
+    correlate_adversarial_findings,
+)
 
 
 class AdversarialServiceTests(unittest.TestCase):
@@ -21,8 +27,8 @@ class AdversarialServiceTests(unittest.TestCase):
             "analyst": "SECURITY",
             "title": "Payment access",
             "failureScenario": "A user may access another user's payment details.",
-            "affectedRequirementIds": ["R1", "R-unknown"],
-            "evidence": ["Use a payment provider.", "fabricated quote"],
+            "affectedRequirementIds": ["R1"],
+            "evidence": ["Use a payment provider."],
             "severity": "HIGH",
             "likelihood": "MEDIUM",
             "confidence": 0.82,
@@ -71,6 +77,42 @@ class AdversarialServiceTests(unittest.TestCase):
             result = analyze_adversarial_brief(brief, analyst="SECURITY")
         self.assertEqual(["SECURITY"], [item["analyst"] for item in result["findings"]])
         self.assertIn("requested perspective only", create.call_args.kwargs["messages"][0]["content"])
+
+    def test_successful_empty_findings_are_preserved(self):
+        response = SimpleNamespace(choices=[SimpleNamespace(message=SimpleNamespace(content='{"findings":[]}'))])
+        with patch("services.adversarial_service.client.chat.completions.create", return_value=response):
+            result = analyze_adversarial_brief({"projectOverview": "Checkout", "requirements": []}, "SECURITY")
+        self.assertEqual([], result["findings"])
+
+    def test_rejects_malformed_finding_instead_of_returning_empty_success(self):
+        response = SimpleNamespace(choices=[SimpleNamespace(message=SimpleNamespace(
+            content='{"findings":[{"analyst":"SECURITY"}]}'
+        ))])
+        with patch("services.adversarial_service.client.chat.completions.create", return_value=response):
+            with self.assertRaises(InvalidAdversarialResponseError):
+                analyze_adversarial_brief({"projectOverview": "Checkout", "requirements": []}, "SECURITY")
+
+    def test_api_reports_malformed_model_output_as_upstream_failure(self):
+        with patch("api.adversarial.analyze_adversarial_brief",
+                   side_effect=InvalidAdversarialResponseError("malformed response")):
+            with self.assertRaises(HTTPException) as error:
+                analyze_adversarial(AdversarialBriefRequest(
+                    brief={"projectOverview": "Checkout", "requirements": []},
+                    analyst="SECURITY",
+                ))
+        self.assertEqual(502, error.exception.status_code)
+        self.assertEqual("INVALID_AI_RESPONSE", error.exception.detail["error"])
+
+    def test_analyst_receives_every_requirement_and_reasoning_guidance(self):
+        requirements = [{"id": f"R{index}", "title": f"Requirement {index}", "description": f"Detail {index}"}
+                        for index in range(45)]
+        response = SimpleNamespace(choices=[SimpleNamespace(message=SimpleNamespace(content='{"findings":[]}'))])
+        with patch("services.adversarial_service.client.chat.completions.create", return_value=response) as create:
+            analyze_adversarial_brief({"projectOverview": "Checkout", "requirements": requirements}, "SECURITY")
+        prompt = create.call_args.kwargs["messages"][0]["content"]
+        self.assertIn('"id":"R44"', prompt)
+        self.assertIn("systematically assess every requirement", prompt)
+        self.assertEqual("medium", create.call_args.kwargs["reasoning_effort"])
 
     def test_semantic_candidates_are_classified_by_llm(self):
         findings = [

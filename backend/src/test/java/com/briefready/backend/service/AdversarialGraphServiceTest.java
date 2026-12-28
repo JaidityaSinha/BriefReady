@@ -11,6 +11,35 @@ import static org.mockito.Mockito.*;
 
 class AdversarialGraphServiceTest {
     @Test
+    void graphKeepsCompletedAnalystNodeWithoutInventingFindingNodes() {
+        UUID projectId = UUID.randomUUID();
+        UUID runId = UUID.randomUUID();
+        var project = Project.builder().id(projectId).build();
+        var run = AdversarialRun.builder().id(runId).project(project).build();
+        var execution = AdversarialAnalystExecution.builder().id(UUID.randomUUID()).run(run)
+                .analyst("SECURITY").status(AdversarialAnalystStatus.COMPLETED).attempts(1)
+                .completedAt(java.time.LocalDateTime.now()).build();
+        AdversarialRunRepository runs = mock(AdversarialRunRepository.class);
+        AdversarialFindingRepository findings = mock(AdversarialFindingRepository.class);
+        AdversarialFindingRelationshipRepository relationships = mock(AdversarialFindingRelationshipRepository.class);
+        AdversarialAnalystExecutionRepository analystExecutions = mock(AdversarialAnalystExecutionRepository.class);
+        AdversarialFindingReviewEventRepository reviewEvents = mock(AdversarialFindingReviewEventRepository.class);
+        when(runs.findByIdAndProjectId(runId, projectId)).thenReturn(Optional.of(run));
+        when(findings.findByRunIdOrderByCreatedAtAsc(runId)).thenReturn(List.of());
+        when(analystExecutions.findByRunIdOrderByAnalystAsc(runId)).thenReturn(List.of(execution));
+        when(relationships.findBySourceFindingRunIdOrTargetFindingRunId(runId, runId)).thenReturn(List.of());
+        when(reviewEvents.findByRunIdWithDetailsOrderByCreatedAtAsc(runId)).thenReturn(List.of());
+
+        var graph = new AdversarialGraphService(runs, findings, relationships, analystExecutions, reviewEvents,
+                new ObjectMapper()).get(projectId, runId);
+
+        var analystNode = graph.nodes().stream().filter(node -> node.type().equals("ANALYST")).findFirst().orElseThrow();
+        assertEquals("COMPLETED", analystNode.data().get("status"));
+        assertEquals(0L, analystNode.data().get("findingCount"));
+        assertTrue(graph.nodes().stream().noneMatch(node -> node.type().equals("FINDING")));
+    }
+
+    @Test
     void graphDoesNotExposeSupportingContext() {
         UUID projectId=UUID.randomUUID(),runId=UUID.randomUUID(),requirementId=UUID.randomUUID(),findingId=UUID.randomUUID();
         var project=Project.builder().id(projectId).build();

@@ -16,6 +16,8 @@ import tools.jackson.databind.ObjectMapper;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import java.time.LocalDateTime;
+import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.any;
@@ -115,6 +117,35 @@ class AdversarialRunServiceTest {
         assertFalse(serializedResponse.contains("PRIVATE SOURCE CONTEXT"));
         assertFalse(serializedResponse.contains("PRIVATE SUPPORTING EXCERPT"));
         assertFalse(serializedResponse.contains("PRIVATE RAW ANALYST OUTPUT"));
+    }
+
+    @Test
+    void reloadReturnsCompletedAnalystEvenWhenThereAreNoFindingNodes() {
+        UUID projectId = UUID.randomUUID();
+        UUID runId = UUID.randomUUID();
+        Project project = Project.builder().id(projectId).build();
+        UserAccount creator = UserAccount.builder().id(UUID.randomUUID()).build();
+        AdversarialRun run = AdversarialRun.builder().id(runId).project(project).createdBy(creator)
+                .status(AdversarialRunStatus.COMPLETED).build();
+        AdversarialAnalystExecution completed = AdversarialAnalystExecution.builder()
+                .analyst("SECURITY").status(AdversarialAnalystStatus.COMPLETED)
+                .attempts(1).completedAt(LocalDateTime.now()).build();
+        AdversarialRunRepository runs = mock(AdversarialRunRepository.class);
+        AdversarialFindingRepository findings = mock(AdversarialFindingRepository.class);
+        AdversarialAnalystExecutionRepository analystExecutions = mock(AdversarialAnalystExecutionRepository.class);
+        when(runs.findByIdAndProjectId(runId, projectId)).thenReturn(Optional.of(run));
+        when(findings.findByRunIdAndMergedIntoFindingIdIsNullOrderByCreatedAtAsc(runId)).thenReturn(List.of());
+        when(analystExecutions.findByRunIdOrderByAnalystAsc(runId)).thenReturn(List.of(completed));
+        var service = new AdversarialRunService(mock(ProjectRepository.class), mock(UserAccountRepository.class),
+                runs, findings, mock(AdversarialContextSnapshotService.class), mock(AdversarialRunWorker.class),
+                new ObjectMapper(), analystExecutions, mock(AdversarialRunStateService.class));
+
+        var response = service.get(projectId, runId);
+
+        assertEquals(AdversarialRunStatus.COMPLETED, response.status());
+        assertEquals(AdversarialAnalystStatus.COMPLETED, response.analysts().getFirst().status());
+        assertNotNull(response.analysts().getFirst().completedAt());
+        assertTrue(response.findings().isEmpty());
     }
 
     @Test

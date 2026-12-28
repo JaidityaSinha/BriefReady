@@ -4,6 +4,7 @@ from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel
 
 from services.adversarial_service import (
+    InvalidAdversarialResponseError,
     analyze_adversarial_brief,
     correlate_adversarial_findings,
 )
@@ -43,6 +44,12 @@ def analyze_adversarial(data: AdversarialBriefRequest):
             data.brief,
             analyst=analyst,
         )
+
+    except InvalidAdversarialResponseError as error:
+        raise HTTPException(
+            status_code=502,
+            detail={"error": "INVALID_AI_RESPONSE", "message": "The adversarial AI analysis returned an invalid response."},
+        ) from error
 
     except ValueError as error:
         raise HTTPException(

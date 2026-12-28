@@ -1,9 +1,13 @@
 import { useEffect, useRef, useState, type FormEvent, type MouseEvent } from "react";
 import axios from "axios";
 import { MoonStars, Sun } from "@phosphor-icons/react";
+import { Copy } from "lucide-react";
 import { Navigate, useLocation, useNavigate } from "react-router-dom";
 import { useAuth } from "../contexts/useAuth";
 import "./AuthPage.css";
+
+const DEMO_EMAIL = "demo123@gmail.com";
+const DEMO_PASSWORD = "demo12345678";
 
 function AuthPage() {
     const { user, login, register } = useAuth();
@@ -14,6 +18,7 @@ function AuthPage() {
     const [password, setPassword] = useState("");
     const [displayName, setDisplayName] = useState("");
     const [error, setError] = useState("");
+    const [copyToast, setCopyToast] = useState<{ message: string; tone: "success" | "error" } | null>(null);
     const [submitting, setSubmitting] = useState(false);
     const [theme, setTheme] = useState<"light" | "dark">(() =>
         document.documentElement.dataset.theme === "dark" ? "dark" : "light",
@@ -284,6 +289,15 @@ function AuthPage() {
         }
     }
 
+    async function copyCredential(value: string, label: string) {
+        try {
+            await navigator.clipboard.writeText(value);
+            setCopyToast({ message: `${label} copied to clipboard.`, tone: "success" });
+        } catch {
+            setCopyToast({ message: "Could not copy the credential. Please select and copy it manually.", tone: "error" });
+        }
+    }
+
     return (
         <main ref={authGateRef} className={`auth-gate${playEntrance ? " auth-gate--entrance" : ""}`}>
             <div className="auth-gate__hex-field" aria-hidden="true"><canvas ref={hexCanvasRef} /></div>
@@ -337,6 +351,26 @@ function AuthPage() {
                         <button type="submit" disabled={submitting}>{submitting ? "Please wait…" : mode === "login" ? "Sign in" : "Create account"}</button>
                     </form>
                     <p className="auth-gate__switch">{mode === "login" ? "New to BriefReady?" : "Already have an account?"}{" "}<button type="button" onClick={() => { setError(""); setMode(mode === "login" ? "register" : "login"); }}>{mode === "login" ? "Create an account" : "Sign in"}</button></p>
+                    {mode === "login" && <section className="auth-gate__demo" aria-labelledby="demo-account-title">
+                        <div className="auth-gate__demo-heading">
+                            <span>HACKATHON DEMO</span>
+                            <h2 id="demo-account-title">Hackathon Demo Credentials</h2>
+                        </div>
+                        <div className="auth-gate__demo-row">
+                            <span>Email</span>
+                            <code>{DEMO_EMAIL}</code>
+                            <button type="button" aria-label="Copy email" title="Copy email"
+                                onClick={() => void copyCredential(DEMO_EMAIL, "Email")}><Copy size={15} /></button>
+                        </div>
+                        <div className="auth-gate__demo-row">
+                            <span>Password</span>
+                            <code>{DEMO_PASSWORD}</code>
+                            <button type="button" aria-label="Copy password" title="Copy password"
+                                onClick={() => void copyCredential(DEMO_PASSWORD, "Password")}><Copy size={15} /></button>
+                        </div>
+                        {copyToast && <p className={`auth-gate__demo-toast auth-gate__demo-toast--${copyToast.tone}`}
+                            role={copyToast.tone === "error" ? "alert" : "status"} aria-live="polite">{copyToast.message}</p>}
+                    </section>}
                 </div>
             </section>
         </main>

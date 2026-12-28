@@ -18,15 +18,18 @@ import {
     PanelLeftClose,
     PanelLeftOpen,
     Users,
+    Crown,
     LogOut,
     Shield,
 } from "lucide-react";
 import { MoonStars, Sun } from "@phosphor-icons/react";
+import { createPortal } from "react-dom";
 import { Link, NavLink, Outlet, useNavigate, useSearchParams } from "react-router-dom";
 import { useAuth } from "../../contexts/useAuth";
 import { getProjects, getTeamMembers } from "../../services/projectApi";
 import type { ProjectSummary, TeamMember } from "../../types/api";
 import AnimalAvatar from "../ui/AnimalAvatar";
+import { getAnimalAvatarAssignments } from "../ui/animalAvatarAssignments";
 import Magnetic from "../ui/Magnetic";
 import Skeleton from "../ui/Skeleton";
 import "./AppLayout.css";
@@ -54,15 +57,26 @@ interface NavigationFlight {
 
 const navigationFlightDuration = 1250;
 const brandAnimationDuration = 1800;
+const projectRoleLabels: Record<TeamMember["role"], string> = {
+    OWNER: "Owner",
+    PROJECT_MANAGER: "Project Manager",
+    DEVELOPER: "Developer",
+    VIEWER: "Viewer",
+};
 
 function AppLayout() {
-    const { logout } = useAuth();
+    const { logout, user } = useAuth();
     const navigate = useNavigate();
     const [params, setParams] = useSearchParams();
     const navigationRef = useRef<HTMLElement>(null);
     const topNavigationRef = useRef<HTMLElement>(null);
     const navigationFlightRef = useRef<HTMLDivElement>(null);
     const cursorGlowRef = useRef<HTMLSpanElement>(null);
+    const teamAvatarRegionRef = useRef<HTMLDivElement>(null);
+    const teamPreviewRef = useRef<HTMLDivElement>(null);
+    const teamPreviewCloseTimer = useRef<number | null>(null);
+    const teamPreviewUnmountTimer = useRef<number | null>(null);
+    const refreshTeamMembersRef = useRef<() => void>(() => undefined);
     const [theme, setTheme] = useState<"light" | "dark">(() =>
         document.documentElement.dataset.theme === "dark" ? "dark" : "light",
     );
@@ -76,6 +90,7 @@ function AppLayout() {
     const projectParam = params.get("projectId") ?? "";
     const projectId = projectParam || projects[0]?.id || "";
     const members = teamSnapshot?.projectId === projectId ? teamSnapshot.members : [];
+    const animalAvatarAssignments = getAnimalAvatarAssignments(members.map((member) => member.userId));
     const membersLoading = Boolean(projectId && teamSnapshot?.projectId !== projectId);
     const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
     const [compactNavExpanded, setCompactNavExpanded] = useState(true);
@@ -83,6 +98,56 @@ function AppLayout() {
     const [brandAnimating, setBrandAnimating] = useState(
         () => !window.matchMedia("(prefers-reduced-motion: reduce)").matches,
     );
+    const [teamPreviewOpen, setTeamPreviewOpen] = useState(false);
+    const [teamPreviewMounted, setTeamPreviewMounted] = useState(false);
+    const [teamPreviewProjectId, setTeamPreviewProjectId] = useState("");
+    const [teamPreviewPosition, setTeamPreviewPosition] = useState<{ top: number; left: number } | null>(null);
+    const isTeamPreviewOpen = teamPreviewOpen && teamPreviewProjectId === projectId;
+
+    function clearTeamPreviewTimers() {
+        if (teamPreviewCloseTimer.current !== null) {
+            window.clearTimeout(teamPreviewCloseTimer.current);
+            teamPreviewCloseTimer.current = null;
+        }
+        if (teamPreviewUnmountTimer.current !== null) {
+            window.clearTimeout(teamPreviewUnmountTimer.current);
+            teamPreviewUnmountTimer.current = null;
+        }
+    }
+
+    function openTeamPreview() {
+        clearTeamPreviewTimers();
+        if (!isTeamPreviewOpen) refreshTeamMembersRef.current();
+        setTeamPreviewProjectId(projectId);
+        setTeamPreviewMounted(true);
+        setTeamPreviewOpen(true);
+    }
+
+    function closeTeamPreview() {
+        if (teamPreviewCloseTimer.current !== null) {
+            window.clearTimeout(teamPreviewCloseTimer.current);
+            teamPreviewCloseTimer.current = null;
+        }
+        setTeamPreviewOpen(false);
+        if (teamPreviewUnmountTimer.current !== null) {
+            window.clearTimeout(teamPreviewUnmountTimer.current);
+        }
+        teamPreviewUnmountTimer.current = window.setTimeout(() => {
+            setTeamPreviewMounted(false);
+            setTeamPreviewPosition(null);
+            teamPreviewUnmountTimer.current = null;
+        }, 160);
+    }
+
+    function scheduleTeamPreviewClose() {
+        if (teamPreviewCloseTimer.current !== null) {
+            window.clearTimeout(teamPreviewCloseTimer.current);
+        }
+        teamPreviewCloseTimer.current = window.setTimeout(() => {
+            teamPreviewCloseTimer.current = null;
+            closeTeamPreview();
+        }, 140);
+    }
 
     function moveCursorGlow(event: ReactPointerEvent<HTMLDivElement>) {
         if (event.pointerType !== "mouse") return;
@@ -148,10 +213,7 @@ function AppLayout() {
     }, [projectParam, setParams]);
 
     useEffect(() => {
-        if (!projectId) {
-            setTeamSnapshot(null);
-            return;
-        }
+        if (!projectId) return;
         let active = true;
         let requestId = 0;
         const refreshMembers = () => {
@@ -171,17 +233,58 @@ function AppLayout() {
         const refreshWhenVisible = () => {
             if (document.visibilityState === "visible") refreshMembers();
         };
+        refreshTeamMembersRef.current = refreshMembers;
         refreshMembers();
         window.addEventListener("focus", refreshMembers);
         window.addEventListener("briefready:projects-changed", refreshMembers);
+        window.addEventListener("briefready:team-changed", refreshMembers);
         document.addEventListener("visibilitychange", refreshWhenVisible);
         return () => {
             active = false;
+            if (refreshTeamMembersRef.current === refreshMembers) {
+                refreshTeamMembersRef.current = () => undefined;
+            }
             window.removeEventListener("focus", refreshMembers);
             window.removeEventListener("briefready:projects-changed", refreshMembers);
+            window.removeEventListener("briefready:team-changed", refreshMembers);
             document.removeEventListener("visibilitychange", refreshWhenVisible);
         };
     }, [projectId]);
+
+    useEffect(() => () => clearTeamPreviewTimers(), []);
+
+    useLayoutEffect(() => {
+        if (!teamPreviewMounted || teamPreviewProjectId !== projectId) return;
+        const anchor = teamAvatarRegionRef.current;
+        if (!anchor) return;
+
+        const updatePosition = () => {
+            const bounds = anchor.getBoundingClientRect();
+            const width = Math.min(300, window.innerWidth - 16);
+            const left = Math.min(
+                Math.max(bounds.right - width, 8),
+                window.innerWidth - width - 8,
+            );
+            setTeamPreviewPosition({ top: Math.round(bounds.bottom + 7), left: Math.round(left) });
+        };
+
+        updatePosition();
+        window.addEventListener("resize", updatePosition);
+        window.addEventListener("scroll", updatePosition, true);
+        return () => {
+            window.removeEventListener("resize", updatePosition);
+            window.removeEventListener("scroll", updatePosition, true);
+        };
+    }, [teamPreviewMounted, teamPreviewProjectId, projectId]);
+
+    useEffect(() => {
+        if (!teamPreviewMounted) return;
+        const closeOnEscape = (event: KeyboardEvent) => {
+            if (event.key === "Escape") closeTeamPreview();
+        };
+        document.addEventListener("keydown", closeOnEscape);
+        return () => document.removeEventListener("keydown", closeOnEscape);
+    }, [teamPreviewMounted]);
 
     useEffect(() => {
         if (!topIntelligenceOpen) return;
@@ -563,20 +666,121 @@ function AppLayout() {
                         {sidebarCollapsed && projects.length > 0 && <select className="topbar-project-switcher" aria-label="Switch project" value={projectId} onChange={(event) => setParams({ projectId: event.target.value }, { replace: true })}>
                             {projects.map((project) => <option key={project.id} value={project.id}>{project.name}</option>)}
                         </select>}
-                        <button className="team-avatar-stack" type="button" title="Team & Access" aria-label="Team & Access" onClick={() => navigate(`/team?projectId=${projectId}`)}>
-                            {membersLoading
-                                ? [0, 1, 2].map((item) => <Skeleton className="team-avatar-stack__skeleton" width={26} height={26} key={item} />)
-                                : members.slice(0, 3).map((member) => <AnimalAvatar
-                                    className="team-avatar-stack__avatar"
-                                    decorative
-                                    identity={member.userId}
-                                    name={member.displayName || member.email}
-                                    size="small"
-                                    key={member.userId}
-                                />)}
-                            {!membersLoading && members.length > 3 && <span className="team-avatar-stack__more">+{members.length - 3}</span>}
-                            {!membersLoading && members.length === 0 && <Users size={17} />}
-                        </button>
+                        <div
+                            className="team-avatar-preview"
+                            ref={teamAvatarRegionRef}
+                            onPointerEnter={(event) => {
+                                if (event.pointerType === "mouse") openTeamPreview();
+                            }}
+                            onPointerLeave={(event) => {
+                                if (event.pointerType === "mouse") scheduleTeamPreviewClose();
+                            }}
+                            onFocusCapture={(event) => {
+                                if (event.target instanceof HTMLElement
+                                        && event.target.matches(":focus-visible")) openTeamPreview();
+                            }}
+                            onBlurCapture={(event) => {
+                                const nextTarget = event.relatedTarget;
+                                if (nextTarget instanceof Node
+                                        && (teamAvatarRegionRef.current?.contains(nextTarget)
+                                            || teamPreviewRef.current?.contains(nextTarget))) return;
+                                scheduleTeamPreviewClose();
+                            }}
+                        >
+                            <button
+                                className="team-avatar-stack"
+                                type="button"
+                                title="Team & Access"
+                                aria-label="Team & Access"
+                                aria-expanded={isTeamPreviewOpen}
+                                aria-controls="project-team-preview"
+                                onClick={() => {
+                                    closeTeamPreview();
+                                    navigate(`/team?projectId=${projectId}`);
+                                }}
+                            >
+                                {membersLoading
+                                    ? [0, 1, 2].map((item) => <Skeleton className="team-avatar-stack__skeleton" width={26} height={26} key={item} />)
+                                    : members.slice(0, 3).map((member) => <AnimalAvatar
+                                        className="team-avatar-stack__avatar"
+                                        decorative
+                                        identity={member.userId}
+                                        animalIndex={animalAvatarAssignments.get(member.userId)}
+                                        name={member.displayName || member.email}
+                                        size="small"
+                                        key={member.userId}
+                                    />)}
+                                {!membersLoading && members.length > 3 && <span className="team-avatar-stack__more">+{members.length - 3}</span>}
+                                {!membersLoading && members.length === 0 && <Users size={17} />}
+                            </button>
+                            <button
+                                className="team-preview-toggle"
+                                type="button"
+                                aria-label={isTeamPreviewOpen ? "Hide project team preview" : "Preview project team"}
+                                aria-expanded={isTeamPreviewOpen}
+                                aria-controls="project-team-preview"
+                                onClick={() => isTeamPreviewOpen ? closeTeamPreview() : openTeamPreview()}
+                            >
+                                <ChevronDown size={14} aria-hidden="true" />
+                            </button>
+                        </div>
+                        {teamPreviewMounted && teamPreviewProjectId === projectId && teamPreviewPosition && createPortal(
+                            <section
+                                id="project-team-preview"
+                                ref={teamPreviewRef}
+                                className={`team-preview-popover ${isTeamPreviewOpen ? "team-preview-popover--open" : "team-preview-popover--closing"}`}
+                                style={{ top: teamPreviewPosition.top, left: teamPreviewPosition.left }}
+                                aria-labelledby="project-team-preview-title"
+                                onPointerEnter={(event) => {
+                                    if (event.pointerType === "mouse") openTeamPreview();
+                                }}
+                                onPointerLeave={(event) => {
+                                    if (event.pointerType === "mouse") scheduleTeamPreviewClose();
+                                }}
+                            >
+                                <header className="team-preview-popover__header">
+                                    <div>
+                                        <h2 id="project-team-preview-title">Project Team</h2>
+                                        <p>{projects.find((project) => project.id === projectId)?.name || "Selected project"}</p>
+                                    </div>
+                                    <span>{members.length}</span>
+                                </header>
+                                {membersLoading ? (
+                                    <p className="team-preview-popover__empty" role="status">Loading team…</p>
+                                ) : members.length > 0 ? (
+                                    <ul className="team-preview-list">
+                                        {members.map((member) => {
+                                            const displayName = member.displayName || member.email;
+                                            const isOwner = member.role === "OWNER";
+                                            const isCurrentUser = member.userId === user?.id;
+                                            return (
+                                                <li className={`team-preview-member${isOwner ? " team-preview-member--owner" : ""}`} key={member.userId}>
+                                                    <AnimalAvatar
+                                                        className="team-preview-member__avatar"
+                                                        decorative
+                                                        identity={member.userId}
+                                                        animalIndex={animalAvatarAssignments.get(member.userId)}
+                                                        name={displayName}
+                                                        size="small"
+                                                    />
+                                                    <div className="team-preview-member__identity">
+                                                        <strong>
+                                                            <span className="team-preview-member__name">{displayName}</span>
+                                                            {isCurrentUser && <span className="team-preview-member__you">You</span>}
+                                                        </strong>
+                                                        <small>{projectRoleLabels[member.role]}</small>
+                                                    </div>
+                                                    {isOwner && <span className="team-preview-member__owner" title="Project owner"><Crown size={13} aria-hidden="true" />Owner</span>}
+                                                </li>
+                                            );
+                                        })}
+                                    </ul>
+                                ) : (
+                                    <p className="team-preview-popover__empty">No project members found.</p>
+                                )}
+                            </section>,
+                            document.body,
+                        )}
                         <button
                             className="theme-toggle"
                             type="button"

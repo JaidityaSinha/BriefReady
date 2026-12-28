@@ -3,6 +3,7 @@ import { Check, CircleAlert, Copy, UserMinus, UserPlus, Crown, LogOut, X } from 
 import { useSearchParams } from "react-router-dom";
 import { useAuth } from "../contexts/useAuth";
 import AnimalAvatar from "../components/ui/AnimalAvatar";
+import { getAnimalAvatarAssignments } from "../components/ui/animalAvatarAssignments";
 import Skeleton from "../components/ui/Skeleton";
 import { acceptReceivedTeamInvitation, getApiErrorMessage, getProjects, getReceivedTeamInvitations, getTeamAudit, getTeamInvitations, getTeamMembers, inviteOwnershipTransfer, inviteTeamMember, leaveProject, rejectReceivedTeamInvitation, removeTeamMember, resendTeamInvitation, revokeTeamInvitation, updateTeamRole } from "../services/projectApi";
 import type { ProjectRole, ProjectSummary, ReceivedTeamInvitation, TeamAuditEntry, TeamInvitation, TeamMember } from "../types/api";
@@ -136,6 +137,7 @@ function TeamAccessPage() {
     }, [projectId, refreshVersion, user?.id]);
 
     const me = members.find((member) => member.userId === user?.id);
+    const animalAvatarAssignments = getAnimalAvatarAssignments(members.map((member) => member.userId));
     const owner = me?.role === "OWNER";
     const manager = me?.role === "PROJECT_MANAGER";
     const canManage = owner || manager;
@@ -399,6 +401,7 @@ function TeamAccessPage() {
                                     <AnimalAvatar
                                         className="team-avatar"
                                         identity={member.userId}
+                                        animalIndex={animalAvatarAssignments.get(member.userId)}
                                         name={displayName}
                                     />
                                     <div className="team-member__identity">

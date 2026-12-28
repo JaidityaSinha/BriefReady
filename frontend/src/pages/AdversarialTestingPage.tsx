@@ -263,16 +263,11 @@ function AdversarialTestingPage() {
                     const findingCount = active.findings.filter((finding) =>
                         finding.analysts.includes(analyst.analyst) || finding.analyst === analyst.analyst,
                     ).length;
-                    const completedWithoutFindings = analyst.status === "COMPLETED" && findingCount === 0;
                     const outcome = analyst.status === "COMPLETED"
-                        ? completedWithoutFindings ? "Analysis completed" : `Completed successfully · ${findingCount} findings`
-                        : formatHumanLabel(analyst.status);
+                        ? findingCount === 0 ? "Completed successfully · 0 findings" : `Completed successfully · ${findingCount} findings`
+                        : analyst.status;
                     return <article className="analyst-card" key={analyst.analyst}>
-                        <div><strong>{formatHumanLabel(analyst.analyst)}</strong><span className={`analyst-card__status analyst-card__status--${analyst.status.toLowerCase()}`}>{outcome}</span></div>
-                        {completedWithoutFindings && <section className="analyst-card__no-issues" aria-label={`${formatHumanLabel(analyst.analyst)} result`}>
-                            <strong>No issues found</strong>
-                            <p>The analyst completed its assessment but did not identify any actionable issues in this brief.</p>
-                        </section>}
+                        <div><strong>{formatHumanLabel(analyst.analyst)}</strong><span>{formatHumanLabel(outcome)}</span></div>
                         {analyst.failureMessage && <p>{analyst.failureMessage}</p>}
                         {analyst.status === "FAILED" && <button className="text-button"
                             onClick={() => void action(() => retryAdversarialAnalyst(projectId, active.id, analyst.analyst), "Analyst retry started.")}>

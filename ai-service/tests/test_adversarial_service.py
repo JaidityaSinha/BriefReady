@@ -114,6 +114,49 @@ class AdversarialServiceTests(unittest.TestCase):
         self.assertIn("systematically assess every requirement", prompt)
         self.assertEqual("medium", create.call_args.kwargs["reasoning_effort"])
 
+    def test_analyst_receives_current_context_without_duplicate_version_snapshots(self):
+        requirements = [{"id": f"R{index}", "title": f"Requirement {index}"}
+                        for index in range(45)]
+        saved_snapshot = {
+            "projectId": "project-1",
+            "versionNumber": 3,
+            "projectName": "Checkout",
+            "originalRequest": "Build a checkout flow.",
+            "projectOverview": "A checkout system.",
+            "requirements": [{"id": "archived-requirement"}],
+            "conflicts": ["Archived conflict"],
+            "suggestedDeliverables": [{"title": "Checkout flow"}],
+        }
+        brief = {
+            "project": {"id": "project-1", "name": "Checkout", "originalRequest": "Build a checkout flow."},
+            "projectOverview": json.dumps(saved_snapshot),
+            "requirements": requirements,
+            "evidence": [{"sourceText": "Current evidence."}],
+            "clarifications": [{"question": "Current question?", "answer": "Current answer."}],
+            "decisions": [{"decisionText": "Current decision."}],
+            "scopeChanges": [{"description": "Current change."}],
+            "relationships": [{"reason": "Current dependency."}],
+            "briefVersion": {"versionLabel": "v3.0.0", "snapshot": json.dumps(saved_snapshot)},
+            "briefHistory": [{"snapshot": json.dumps(saved_snapshot)}] * 100,
+        }
+        response = SimpleNamespace(choices=[SimpleNamespace(message=SimpleNamespace(content='{"findings":[]}'))])
+
+        with patch("services.adversarial_service.client.chat.completions.create", return_value=response) as create:
+            analyze_adversarial_brief(brief, "SECURITY")
+
+        prompt = create.call_args.kwargs["messages"][0]["content"]
+        context = json.loads(prompt.split("PROJECT CONTEXT: ", 1)[1])
+        self.assertEqual(requirements, context["requirements"])
+        self.assertEqual("A checkout system.", context["projectOverview"]["projectOverview"])
+        self.assertNotIn("requirements", context["projectOverview"])
+        self.assertEqual(brief["evidence"], context["evidence"])
+        self.assertEqual(brief["clarifications"], context["clarifications"])
+        self.assertEqual(brief["decisions"], context["decisions"])
+        self.assertEqual(brief["scopeChanges"], context["scopeChanges"])
+        self.assertEqual(brief["relationships"], context["relationships"])
+        self.assertNotIn("briefHistory", context)
+        self.assertNotIn("snapshot", context.get("briefVersion", {}))
+
     def test_semantic_candidates_are_classified_by_llm(self):
         findings = [
             {"id": "f1", "title": "Payment retry", "failureScenario": "Payment retry may charge twice.", "affectedRequirementIds": ["r1"]},

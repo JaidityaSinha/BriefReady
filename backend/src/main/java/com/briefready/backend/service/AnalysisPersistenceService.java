@@ -320,9 +320,12 @@ public class AnalysisPersistenceService {
         snapshot.put("versionNumber", 1);
         int majorVersion = 1;
         int minorVersion = 0;
+        int patchVersion = 0;
         snapshot.put("majorVersion", majorVersion);
         snapshot.put("minorVersion", minorVersion);
-        snapshot.put("versionLabel", versionLabel(majorVersion, minorVersion));
+        snapshot.put("patchVersion", patchVersion);
+        snapshot.put("versionLabel", BriefVersioningService.versionLabel(
+                majorVersion, minorVersion, patchVersion));
         snapshot.put("projectName", project.getName());
         snapshot.put("originalRequest", project.getOriginalRequest());
         snapshot.put("projectOverview", analysisResponse.getProjectOverview());
@@ -408,6 +411,7 @@ public class AnalysisPersistenceService {
                 .versionNumber(1)
                 .majorVersion(majorVersion)
                 .minorVersion(minorVersion)
+                .patchVersion(patchVersion)
                 .snapshot(serializedSnapshot)
                 .changeSummary("Initial brief created from client request")
                 .build());

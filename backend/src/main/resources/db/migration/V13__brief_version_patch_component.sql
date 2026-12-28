@@ -1,0 +1,2 @@
+ALTER TABLE brief_versions
+    ADD COLUMN IF NOT EXISTS patch_version INTEGER NOT NULL DEFAULT 0;

@@ -6,6 +6,7 @@ import com.briefready.backend.entity.*;
 import com.briefready.backend.enums.*;
 import com.briefready.backend.exception.ResourceConflictException;
 import com.briefready.backend.exception.ResourceNotFoundException;
+import com.briefready.backend.exception.ProjectRoleAccessDeniedException;
 import com.briefready.backend.repository.*;
 import com.briefready.backend.security.AuthenticatedUser;
 import org.springframework.beans.factory.annotation.Value;
@@ -32,12 +33,13 @@ public class ProjectTeamService {
     private final OwnershipTransferRepository transfers;
     private final ProjectAuditEventRepository audit;
     private final ProjectAuthorizationService authorization;
+    private final InvitationEmailService invitationEmail;
     private final String frontendOrigin;
 
     public ProjectTeamService(ProjectRepository projects, UserAccountRepository users,
             ProjectMembershipRepository memberships, ProjectInvitationRepository invitations,
             OwnershipTransferRepository transfers, ProjectAuditEventRepository audit,
-            ProjectAuthorizationService authorization,
+            ProjectAuthorizationService authorization, InvitationEmailService invitationEmail,
             @Value("${frontend.origin:http://localhost:5173}") String frontendOrigin) {
         this.projects = projects;
         this.users = users;
@@ -46,6 +48,7 @@ public class ProjectTeamService {
         this.transfers = transfers;
         this.audit = audit;
         this.authorization = authorization;
+        this.invitationEmail = invitationEmail;
         this.frontendOrigin = frontendOrigin.replaceAll("/+$", "");
     }
 
@@ -64,8 +67,15 @@ public class ProjectTeamService {
         ProjectMembership actorMembership = activeMembership(projectId, actor.id());
         checkCanInvite(actorMembership.getRole(), role);
         String normalizedEmail = normalizeEmail(email);
-        if (invitations.existsByProjectIdAndEmailAndStatus(projectId, normalizedEmail, InvitationStatus.PENDING))
-            throw new ResourceConflictException("A pending invitation already exists for this email.");
+        Optional<ProjectInvitation> currentPending = invitations.findFirstByProjectIdAndEmailAndStatusOrderByCreatedAtDesc(
+                projectId, normalizedEmail, InvitationStatus.PENDING);
+        if (currentPending.isPresent()) {
+            ProjectInvitation existing = currentPending.get();
+            if (existing.getExpiresAt().isAfter(UtcDateTime.now()))
+                throw new ResourceConflictException("A pending invitation already exists for this email.");
+            existing.setStatus(InvitationStatus.EXPIRED);
+            invitations.flush();
+        }
         users.findByEmail(normalizedEmail).ifPresent(existingUser -> {
             if (memberships.findByProjectIdAndUserIdAndActiveTrue(projectId, existingUser.getId()).isPresent())
                 throw new ResourceConflictException("This account is already a project member.");
@@ -75,10 +85,13 @@ public class ProjectTeamService {
         ProjectInvitation invitation = ProjectInvitation.builder().project(p).email(normalizedEmail)
                 .role(role).tokenHash(hash(token)).status(InvitationStatus.PENDING).invitedBy(inviter)
                 .expiresAt(UtcDateTime.now().plusDays(INVITATION_DAYS)).build();
-        invitations.save(invitation);
+        invitations.saveAndFlush(invitation);
         event(p, inviter, null, "INVITATION_CREATED", null, role, normalizedEmail);
+        String acceptanceUrl = frontendOrigin + "/invite?token=" + token;
+        invitationEmail.sendInvitation(normalizedEmail, p.getName(), inviter.getDisplayName(), role,
+                invitation.getExpiresAt(), acceptanceUrl);
         return new InvitationCreated(invitation.getId(), normalizedEmail, role, invitation.getStatus(),
-                invitation.getExpiresAt(), frontendOrigin + "/invite?token=" + token);
+                invitation.getExpiresAt());
     }
 
     @Transactional
@@ -93,19 +106,94 @@ public class ProjectTeamService {
     }
 
     @Transactional
+    public List<ReceivedInvitationView> receivedInvitations(AuthenticatedUser actor) {
+        LocalDateTime now = UtcDateTime.now();
+        List<ProjectInvitation> rows = invitations.findByEmailOrderByCreatedAtDesc(
+                normalizeEmail(actor.email()));
+        rows.stream().filter(i -> i.getStatus() == InvitationStatus.PENDING && !i.getExpiresAt().isAfter(now))
+                .forEach(i -> i.setStatus(InvitationStatus.EXPIRED));
+        return rows.stream().map(i -> new ReceivedInvitationView(i.getId(), i.getProject().getId(),
+                i.getProject().getName(), i.getInvitedBy().getDisplayName(), i.getRole(), i.getStatus(),
+                i.getCreatedAt(), i.getExpiresAt())).toList();
+    }
+
+    @Transactional
+    public InvitationActionResult acceptInvitationForRecipient(UUID invitationId, AuthenticatedUser actor) {
+        ProjectInvitation invitation = invitations.findById(invitationId)
+                .orElseThrow(() -> new ResourceNotFoundException("Invitation not found."));
+        Project project = lockProject(invitation.getProject().getId());
+        invitation = invitations.findById(invitationId).orElseThrow();
+        AcceptResult result = completeInvitationAcceptance(invitation, project, actor);
+        return new InvitationActionResult(result.accepted(), result.message(), result.projectId());
+    }
+
+    @Transactional
+    public InvitationActionResult rejectInvitation(UUID invitationId, AuthenticatedUser actor) {
+        ProjectInvitation invitation = invitations.findById(invitationId)
+                .orElseThrow(() -> new ResourceNotFoundException("Invitation not found."));
+        Project project = lockProject(invitation.getProject().getId());
+        invitation = invitations.findById(invitationId).orElseThrow();
+        if (!normalizeEmail(actor.email()).equals(invitation.getEmail()))
+            throw new AccessDeniedException("Sign in with the email address that was invited.");
+        if (invitation.getStatus() != InvitationStatus.PENDING)
+            throw new ResourceConflictException("Invitation is no longer pending.");
+        if (!invitation.getExpiresAt().isAfter(UtcDateTime.now())) {
+            invitation.setStatus(InvitationStatus.EXPIRED);
+            return new InvitationActionResult(false, "Invitation expired.", project.getId());
+        }
+        invitation.setStatus(InvitationStatus.REJECTED);
+        UserAccount recipient = user(actor.id());
+        event(project, recipient, recipient, "INVITATION_REJECTED", invitation.getRole(), null,
+                invitation.getEmail());
+        return new InvitationActionResult(true, "Invitation declined.", project.getId());
+    }
+
+    @Transactional
+    public InvitationCreated resendInvitation(UUID projectId, UUID invitationId, AuthenticatedUser actor) {
+        Project project = lockProject(projectId);
+        checkManager(projectId, actor);
+        ProjectInvitation invitation = invitations.findById(invitationId)
+                .filter(row -> row.getProject().getId().equals(projectId))
+                .orElseThrow(() -> new ResourceNotFoundException("Invitation not found."));
+        if (invitation.getStatus() != InvitationStatus.PENDING
+                && invitation.getStatus() != InvitationStatus.EXPIRED)
+            throw new ResourceConflictException("This invitation cannot be resent.");
+        checkCanInvite(activeMembership(projectId, actor.id()).getRole(), invitation.getRole());
+
+        String rawToken = token();
+        invitation.setTokenHash(hash(rawToken));
+        invitation.setStatus(InvitationStatus.PENDING);
+        invitation.setExpiresAt(UtcDateTime.now().plusDays(INVITATION_DAYS));
+        invitations.saveAndFlush(invitation);
+        String acceptanceUrl = frontendOrigin + "/invite?token=" + rawToken;
+        invitationEmail.sendInvitation(invitation.getEmail(), project.getName(),
+                invitation.getInvitedBy().getDisplayName(), invitation.getRole(), invitation.getExpiresAt(),
+                acceptanceUrl);
+        UserAccount inviter = user(actor.id());
+        event(project, inviter, null, "INVITATION_RESENT", null, invitation.getRole(), invitation.getEmail());
+        return new InvitationCreated(invitation.getId(), invitation.getEmail(), invitation.getRole(),
+                invitation.getStatus(), invitation.getExpiresAt());
+    }
+
+    @Transactional
     public AcceptResult acceptInvitation(String rawToken, AuthenticatedUser actor) {
         ProjectInvitation invitation = invitations.findByTokenHash(hash(rawToken))
                 .orElseThrow(() -> new ResourceNotFoundException("Invitation not found."));
         Project p = lockProject(invitation.getProject().getId());
         invitation = invitations.findById(invitation.getId()).orElseThrow();
+        return completeInvitationAcceptance(invitation, p, actor);
+    }
+
+    private AcceptResult completeInvitationAcceptance(ProjectInvitation invitation, Project p,
+            AuthenticatedUser actor) {
+        if (!normalizeEmail(actor.email()).equals(invitation.getEmail()))
+            throw new AccessDeniedException("Sign in with the email address that was invited.");
         if (invitation.getStatus() != InvitationStatus.PENDING)
             throw new ResourceConflictException("Invitation is no longer pending.");
         if (!invitation.getExpiresAt().isAfter(UtcDateTime.now())) {
             invitation.setStatus(InvitationStatus.EXPIRED);
             return new AcceptResult(false, "Invitation expired.", p.getId());
         }
-        if (!normalizeEmail(actor.email()).equals(invitation.getEmail()))
-            throw new AccessDeniedException("Sign in with the email address that was invited.");
         UserAccount accepting = user(actor.id());
         ProjectMembership existing = memberships.findByProjectIdAndUserId(p.getId(), actor.id()).orElse(null);
         if (existing != null && existing.isActive())
@@ -138,15 +226,20 @@ public class ProjectTeamService {
     @Transactional
     public MemberView changeRole(UUID projectId, UUID memberId, ProjectRole role, AuthenticatedUser actor) {
         Project p = lockProject(projectId);
+        authorization.requireManager(actor, projectId);
         ProjectMembership acting = activeMembership(projectId, actor.id());
         ProjectMembership target = activeMembership(projectId, memberId);
-        if (role == ProjectRole.OWNER || target.getRole() == ProjectRole.OWNER)
-            throw new AccessDeniedException("Ownership can only be changed through an ownership transfer.");
+        if (role == ProjectRole.OWNER || target.getRole() == ProjectRole.OWNER) {
+            throw new ProjectRoleAccessDeniedException(switch (acting.getRole()) {
+                case VIEWER -> "Your Viewer role allows you to view this project but not change member roles.";
+                case PROJECT_MANAGER -> "Your Project Manager role does not allow you to change project ownership; only the current Owner can transfer it.";
+                case DEVELOPER -> "Your Developer role does not have permission to change project ownership.";
+                case OWNER -> "Project ownership can only be changed through an ownership transfer.";
+            });
+        }
         if (acting.getRole() == ProjectRole.PROJECT_MANAGER &&
                 (target.getRole() == ProjectRole.PROJECT_MANAGER || role == ProjectRole.PROJECT_MANAGER))
-            throw new AccessDeniedException("Project Managers can manage Developers and Viewers only.");
-        if (acting.getRole() != ProjectRole.OWNER && acting.getRole() != ProjectRole.PROJECT_MANAGER)
-            throw new AccessDeniedException("This project role is not permitted.");
+            throw new ProjectRoleAccessDeniedException("Your Project Manager role allows you to manage Developers and Viewers, but not other Project Managers.");
         ProjectRole previous = target.getRole();
         target.setRole(role);
         event(p, user(actor.id()), target.getUser(), "MEMBER_ROLE_CHANGED", previous, role, null);
@@ -156,14 +249,22 @@ public class ProjectTeamService {
     @Transactional
     public void removeMember(UUID projectId, UUID memberId, AuthenticatedUser actor) {
         Project p = lockProject(projectId);
+        authorization.requireManager(actor, projectId);
         ProjectMembership acting = activeMembership(projectId, actor.id());
         ProjectMembership target = activeMembership(projectId, memberId);
-        if (target.getRole() == ProjectRole.OWNER || memberId.equals(actor.id()))
-            throw new AccessDeniedException("The Owner cannot be removed; use the leave endpoint for yourself.");
-        if (acting.getRole() != ProjectRole.OWNER && acting.getRole() != ProjectRole.PROJECT_MANAGER)
-            throw new AccessDeniedException("This project role is not permitted.");
+        if (memberId.equals(actor.id())) {
+            String message = acting.getRole() == ProjectRole.OWNER
+                    ? "The project Owner must transfer ownership before leaving the project."
+                    : "Use the Leave project action to remove yourself from this project.";
+            throw new ProjectRoleAccessDeniedException(message);
+        }
+        if (target.getRole() == ProjectRole.OWNER) {
+            throw new ProjectRoleAccessDeniedException(acting.getRole() == ProjectRole.OWNER
+                    ? "The Owner cannot be removed; transfer ownership first."
+                    : "Your Project Manager role does not allow removing the project Owner.");
+        }
         if (acting.getRole() == ProjectRole.PROJECT_MANAGER && target.getRole() == ProjectRole.PROJECT_MANAGER)
-            throw new AccessDeniedException("Project Managers cannot remove other Project Managers.");
+            throw new ProjectRoleAccessDeniedException("Your Project Manager role does not allow removing another Project Manager.");
         target.setActive(false); target.setRemovedAt(UtcDateTime.now());
         event(p, user(actor.id()), target.getUser(), "MEMBER_REMOVED", target.getRole(), null, null);
     }
@@ -256,10 +357,20 @@ public class ProjectTeamService {
         authorization.requireManager(actor, projectId);
     }
     private void checkCanInvite(ProjectRole actor, ProjectRole requested) {
-        if (requested == null || requested == ProjectRole.OWNER) throw new AccessDeniedException("Owner cannot be assigned through invitation.");
+        if (requested == null) throw new ResourceConflictException("Choose a project role for the invitation.");
+        if (requested == ProjectRole.OWNER) {
+            if (actor == ProjectRole.OWNER)
+                throw new ProjectRoleAccessDeniedException("Owner roles can only be assigned through an ownership transfer.");
+            throw new ProjectRoleAccessDeniedException(switch (actor) {
+                case VIEWER -> "Your Viewer role allows you to view this project but not invite members.";
+                case PROJECT_MANAGER -> "Your Project Manager role cannot invite an Owner; ownership must be transferred by the current Owner.";
+                case DEVELOPER -> "Your Developer role does not have permission to invite an Owner.";
+                case OWNER -> "Owner roles can only be assigned through an ownership transfer.";
+            });
+        }
         if (actor == ProjectRole.OWNER) return;
         if (actor != ProjectRole.PROJECT_MANAGER || (requested != ProjectRole.DEVELOPER && requested != ProjectRole.VIEWER))
-            throw new AccessDeniedException("Project Managers can invite Developers and Viewers only.");
+            throw new ProjectRoleAccessDeniedException("Your Project Manager role allows you to invite Developers and Viewers, but not change project ownership or invite other managers.");
     }
     private Project lockProject(UUID id) { return projects.findByIdForUpdate(id).orElseThrow(() -> new ResourceNotFoundException("Project " + id + " was not found")); }
     private ProjectMembership activeMembership(UUID projectId, UUID userId) { return memberships.findByProjectIdAndUserIdAndActiveTrue(projectId, userId).orElseThrow(() -> new ResourceNotFoundException("Active project member not found.")); }
@@ -276,8 +387,11 @@ public class ProjectTeamService {
     }
 
     public record MemberView(UUID userId, String email, String displayName, ProjectRole role, LocalDateTime joinedAt) {}
-    public record InvitationCreated(UUID id, String email, ProjectRole role, InvitationStatus status, LocalDateTime expiresAt, String acceptanceUrl) {}
+    public record InvitationCreated(UUID id, String email, ProjectRole role, InvitationStatus status, LocalDateTime expiresAt) {}
     public record InvitationView(UUID id, String email, ProjectRole role, InvitationStatus status, LocalDateTime expiresAt, LocalDateTime createdAt, String invitedBy) {}
+    public record ReceivedInvitationView(UUID id, UUID projectId, String projectName, String invitedBy,
+            ProjectRole role, InvitationStatus status, LocalDateTime createdAt, LocalDateTime expiresAt) {}
+    public record InvitationActionResult(boolean successful, String message, UUID projectId) {}
     public record TransferCreated(UUID id, UUID recipientUserId, LocalDateTime expiresAt, String acceptanceUrl) {}
     public record AcceptResult(boolean accepted, String message, UUID projectId) {}
     public record AuditView(UUID id, String eventType, String actor, String subject, ProjectRole previousRole, ProjectRole nextRole, String details, LocalDateTime createdAt) {}

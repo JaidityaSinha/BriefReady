@@ -63,8 +63,7 @@ public class ProjectController {
     public ResponseEntity<Void> deleteProject(
             @PathVariable UUID projectId,
             @AuthenticationPrincipal AuthenticatedUser user) {
-        authorizationService.requireOwner(user, projectId);
-        projectDeletionService.deleteProject(projectId);
+        projectDeletionService.deleteProject(projectId, user.id());
         return ResponseEntity.noContent().build();
     }
 

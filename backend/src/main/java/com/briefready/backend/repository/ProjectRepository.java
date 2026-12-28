@@ -13,9 +13,11 @@ import java.util.UUID;
 
 public interface ProjectRepository extends JpaRepository<Project, UUID> {
 
-    List<Project> findAllByOrderByUpdatedAtDesc();
+    List<Project> findByDeletedAtIsNullOrderByUpdatedAtDesc();
+
+    Optional<Project> findByIdAndDeletedAtIsNull(UUID projectId);
 
     @Lock(LockModeType.PESSIMISTIC_WRITE)
-    @Query("select project from Project project where project.id = :projectId")
+    @Query("select project from Project project where project.id = :projectId and project.deletedAt is null")
     Optional<Project> findByIdForUpdate(@Param("projectId") UUID projectId);
 }

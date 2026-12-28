@@ -59,9 +59,11 @@ export interface AdversarialRun {
 
 export type ProjectRole = "OWNER" | "PROJECT_MANAGER" | "DEVELOPER" | "VIEWER";
 export interface TeamMember { userId: string; email: string; displayName: string; role: ProjectRole; joinedAt: string; }
-export type InvitationStatus = "PENDING" | "ACCEPTED" | "EXPIRED" | "REVOKED";
+export type InvitationStatus = "PENDING" | "ACCEPTED" | "REJECTED" | "EXPIRED" | "REVOKED";
 export interface TeamInvitation { id: string; email: string; role: ProjectRole; status: InvitationStatus; expiresAt: string; createdAt: string; invitedBy: string; }
-export interface CreatedInvitation { id: string; email: string; role: ProjectRole; status: InvitationStatus; expiresAt: string; acceptanceUrl: string; }
+export interface ReceivedTeamInvitation { id: string; projectId: string; projectName: string; invitedBy: string; role: ProjectRole; status: InvitationStatus; createdAt: string; expiresAt: string; }
+export interface InvitationActionResult { successful: boolean; message: string; projectId: string; }
+export interface CreatedInvitation { id: string; email: string; role: ProjectRole; status: InvitationStatus; expiresAt: string; }
 export interface TeamAuditEntry { id: string; eventType: string; actor: string; subject: string; previousRole: ProjectRole | null; nextRole: ProjectRole | null; details: string; createdAt: string; }
 export interface AdversarialGraphNode {
     id: string;
@@ -227,6 +229,7 @@ export interface EvidenceResponse {
 export interface BriefVersionSummary {
     id: string;
     versionNumber: number;
+    patchVersion?: number;
     versionLabel: string;
     changeSummary: string | null;
     createdAt: string;
@@ -276,6 +279,9 @@ export interface SnapshotDeliverable {
 
 export interface BriefSnapshot {
     versionNumber?: number;
+    majorVersion?: number;
+    minorVersion?: number;
+    patchVersion?: number;
     versionLabel?: string;
     projectName?: string;
     projectOverview?: string;
@@ -307,6 +313,7 @@ export interface BriefVersionResponse {
     id: string;
     projectId: string;
     versionNumber: number;
+    patchVersion?: number;
     versionLabel: string;
     snapshot: BriefSnapshot;
     changeSummary: string | null;

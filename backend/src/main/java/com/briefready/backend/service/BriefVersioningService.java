@@ -7,6 +7,7 @@ import org.springframework.transaction.annotation.Transactional;
 import tools.jackson.core.JacksonException;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
+import tools.jackson.databind.node.ObjectNode;
 
 import java.util.*;
 import java.util.stream.Collectors;
@@ -50,34 +51,52 @@ public class BriefVersioningService {
     public BriefVersion createNextMajorVersion(
             Project project, String changeSummary) {
 
-        return createVersion(project, changeSummary, true);
+        return createVersion(project, changeSummary, VersionIncrement.MAJOR);
     }
 
     @Transactional
     public BriefVersion createNextMinorVersion(
             Project project, String changeSummary) {
 
-        return createVersion(project, changeSummary, false);
+        return createVersion(project, changeSummary, VersionIncrement.MINOR);
     }
 
     @Transactional
-    @SuppressWarnings("unchecked")
+    public BriefVersion createNextPatchVersion(Project project, String changeSummary) {
+        return createVersion(project, changeSummary, VersionIncrement.PATCH);
+    }
+
+    @Transactional
     public BriefVersion createAdversarialPatch(Project project,String changeSummary,Map<String,Object> patch) {
-        BriefVersion version=createNextMinorVersion(project,changeSummary);
-        try {
-            Map<String,Object> snapshot=objectMapper.readValue(version.getSnapshot(),Map.class);
-            snapshot.put("adversarialPatch",patch);
-            version.setSnapshot(objectMapper.writeValueAsString(snapshot));
-            return briefVersionRepository.save(version);
-        } catch(JacksonException exception) {
-            throw new IllegalStateException("Could not serialize adversarial brief patch",exception);
-        }
+        Project lockedProject = projectRepository.findByIdForUpdate(project.getId())
+                .orElseThrow(() -> new IllegalStateException(
+                        "Cannot version a missing project: " + project.getId()));
+        BriefVersion previous = briefVersionRepository
+                .findFirstByProjectIdOrderByVersionNumberDesc(lockedProject.getId())
+                .orElse(null);
+        if (previous != null && isSameAdversarialPatch(previous, patch)) return previous;
+        return createVersion(project, changeSummary, VersionIncrement.PATCH, patch);
+    }
+
+    @Transactional(readOnly = true)
+    public int latestVersionNumber(UUID projectId) {
+        return briefVersionRepository.findFirstByProjectIdOrderByVersionNumberDesc(projectId)
+                .map(BriefVersion::getVersionNumber)
+                .orElse(0);
     }
 
     private BriefVersion createVersion(
             Project project,
             String changeSummary,
-            boolean majorChange) {
+            VersionIncrement increment) {
+        return createVersion(project, changeSummary, increment, null);
+    }
+
+    private BriefVersion createVersion(
+            Project project,
+            String changeSummary,
+            VersionIncrement increment,
+            Map<String, Object> adversarialPatch) {
 
         Project lockedProject = projectRepository
                 .findByIdForUpdate(project.getId())
@@ -97,16 +116,24 @@ public class BriefVersioningService {
 
         int majorVersion;
         int minorVersion;
+        int patchVersion;
 
         if (previous == null) {
             majorVersion = 1;
             minorVersion = 0;
-        } else if (majorChange) {
+            patchVersion = 0;
+        } else if (increment == VersionIncrement.MAJOR) {
             majorVersion = previous.getMajorVersion() + 1;
             minorVersion = 0;
-        } else {
+            patchVersion = 0;
+        } else if (increment == VersionIncrement.MINOR) {
             majorVersion = previous.getMajorVersion();
             minorVersion = previous.getMinorVersion() + 1;
+            patchVersion = 0;
+        } else {
+            majorVersion = previous.getMajorVersion();
+            minorVersion = previous.getMinorVersion();
+            patchVersion = previous.getPatchVersion() + 1;
         }
 
         JsonNode previousSnapshot = readPreviousSnapshot(previous);
@@ -116,8 +143,17 @@ public class BriefVersioningService {
                 previousSnapshot,
                 nextVersionNumber,
                 majorVersion,
-                minorVersion
+                minorVersion,
+                patchVersion
         );
+
+        if (previous != null
+                && Objects.equals(previous.getChangeSummary(), changeSummary)
+                && isSameBriefState(previousSnapshot, snapshot)
+                && (adversarialPatch == null || isSameAdversarialPatch(previous, adversarialPatch))) {
+            return previous;
+        }
+        if (adversarialPatch != null) snapshot.put("adversarialPatch", adversarialPatch);
 
         String serializedSnapshot;
 
@@ -135,6 +171,7 @@ public class BriefVersioningService {
                 .versionNumber(nextVersionNumber)
                 .majorVersion(majorVersion)
                 .minorVersion(minorVersion)
+                .patchVersion(patchVersion)
                 .snapshot(serializedSnapshot)
                 .changeSummary(truncateCodePoints(changeSummary, 500))
                 .build();
@@ -163,7 +200,8 @@ public class BriefVersioningService {
             JsonNode previousSnapshot,
             int versionNumber,
             int majorVersion,
-            int minorVersion) {
+            int minorVersion,
+            int patchVersion) {
 
         UUID projectId = project.getId();
 
@@ -186,9 +224,10 @@ public class BriefVersioningService {
         snapshot.put("versionNumber", versionNumber);
         snapshot.put("majorVersion", majorVersion);
         snapshot.put("minorVersion", minorVersion);
+        snapshot.put("patchVersion", patchVersion);
         snapshot.put(
                 "versionLabel",
-                versionLabel(majorVersion, minorVersion)
+                versionLabel(majorVersion, minorVersion, patchVersion)
         );
 
         snapshot.put("projectName", project.getName());
@@ -475,9 +514,46 @@ public class BriefVersioningService {
 
     public static String versionLabel(
             Integer majorVersion,
-            Integer minorVersion) {
-        return majorVersion + "." + minorVersion;
+            Integer minorVersion,
+            Integer patchVersion) {
+        return majorVersion + "." + minorVersion + "." + patchVersion;
     }
+
+    private boolean isSameBriefState(JsonNode previousSnapshot, Map<String, Object> nextSnapshot) {
+        if (!(previousSnapshot instanceof ObjectNode previousObject)) return false;
+        try {
+            ObjectNode previous = previousObject.deepCopy();
+            ObjectNode next = (ObjectNode) objectMapper.readTree(
+                    objectMapper.writeValueAsString(nextSnapshot));
+            normalizeVersionMetadata(previous);
+            normalizeVersionMetadata(next);
+            return previous.equals(next);
+        } catch (JacksonException exception) {
+            throw new IllegalStateException("Could not compare brief version snapshots", exception);
+        }
+    }
+
+    private boolean isSameAdversarialPatch(BriefVersion previous, Map<String, Object> patch) {
+        try {
+            JsonNode previousSnapshot = objectMapper.readTree(previous.getSnapshot());
+            JsonNode previousPatch = previousSnapshot.get("adversarialPatch");
+            JsonNode requestedPatch = objectMapper.readTree(objectMapper.writeValueAsString(patch));
+            return previousPatch != null && previousPatch.equals(requestedPatch);
+        } catch (JacksonException exception) {
+            throw new IllegalStateException("Could not compare adversarial brief patches", exception);
+        }
+    }
+
+    private void normalizeVersionMetadata(ObjectNode snapshot) {
+        snapshot.remove("versionNumber");
+        snapshot.remove("majorVersion");
+        snapshot.remove("minorVersion");
+        snapshot.remove("patchVersion");
+        snapshot.remove("versionLabel");
+        snapshot.remove("adversarialPatch");
+    }
+
+    private enum VersionIncrement { MAJOR, MINOR, PATCH }
 
     private List<Map<String, Object>> suggestedDeliverables(
             JsonNode previousSnapshot,

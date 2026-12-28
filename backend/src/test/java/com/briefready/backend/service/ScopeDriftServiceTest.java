@@ -47,7 +47,7 @@ class ScopeDriftServiceTest {
         AiServiceClient aiClient = mock(AiServiceClient.class);
         ScopeChangePersistenceService persistence =
                 mock(ScopeChangePersistenceService.class);
-        when(projects.findById(projectId)).thenReturn(Optional.of(project));
+        when(projects.findByIdAndDeletedAtIsNull(projectId)).thenReturn(Optional.of(project));
         when(requirements.findByProjectId(projectId))
                 .thenReturn(List.of(approved, pending));
 
@@ -120,7 +120,7 @@ class ScopeDriftServiceTest {
         AiServiceClient aiClient = mock(AiServiceClient.class);
         ScopeChangePersistenceService persistence =
                 mock(ScopeChangePersistenceService.class);
-        when(projects.findById(projectId)).thenReturn(Optional.of(project));
+        when(projects.findByIdAndDeletedAtIsNull(projectId)).thenReturn(Optional.of(project));
         when(requirements.findByProjectId(projectId)).thenReturn(List.of(approved));
         when(aiClient.analyzeScopeDrift(any())).thenReturn(
                 new ScopeDriftResponseDTO(List.of(ScopeDriftChangeDTO.builder()
@@ -168,7 +168,7 @@ class ScopeDriftServiceTest {
         AiServiceClient aiClient = mock(AiServiceClient.class);
         ScopeChangePersistenceService persistence =
                 mock(ScopeChangePersistenceService.class);
-        when(projects.findById(projectId)).thenReturn(Optional.of(project));
+        when(projects.findByIdAndDeletedAtIsNull(projectId)).thenReturn(Optional.of(project));
         when(requirements.findByProjectId(projectId))
                 .thenReturn(List.of(requirement));
         when(aiClient.analyzeScopeDrift(any())).thenReturn(
@@ -208,7 +208,7 @@ class ScopeDriftServiceTest {
         RequirementRepository requirements = mock(RequirementRepository.class);
         AiServiceClient aiClient = mock(AiServiceClient.class);
         ScopeChangePersistenceService persistence = mock(ScopeChangePersistenceService.class);
-        when(projects.findById(projectId)).thenReturn(Optional.of(project));
+        when(projects.findByIdAndDeletedAtIsNull(projectId)).thenReturn(Optional.of(project));
         when(requirements.findByProjectId(projectId)).thenReturn(List.of(requirement));
         ScopeDriftChangeDTO change = ScopeDriftChangeDTO.builder()
                 .tempId("SD1").title("Payment provider").changeType("MODIFIED")

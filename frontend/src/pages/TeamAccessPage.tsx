@@ -1,12 +1,17 @@
-import { useEffect, useMemo, useState } from "react";
-import { Copy, UserMinus, UserPlus, Crown, LogOut } from "lucide-react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { Check, CircleAlert, Copy, UserMinus, UserPlus, Crown, LogOut, X } from "lucide-react";
 import { useSearchParams } from "react-router-dom";
 import { useAuth } from "../contexts/useAuth";
 import AnimalAvatar from "../components/ui/AnimalAvatar";
 import Skeleton from "../components/ui/Skeleton";
-import { getApiErrorMessage, getProjects, getTeamAudit, getTeamInvitations, getTeamMembers, inviteOwnershipTransfer, inviteTeamMember, leaveProject, removeTeamMember, revokeTeamInvitation, updateTeamRole } from "../services/projectApi";
-import type { ProjectRole, ProjectSummary, TeamAuditEntry, TeamInvitation, TeamMember } from "../types/api";
+import { acceptReceivedTeamInvitation, getApiErrorMessage, getProjects, getReceivedTeamInvitations, getTeamAudit, getTeamInvitations, getTeamMembers, inviteOwnershipTransfer, inviteTeamMember, leaveProject, rejectReceivedTeamInvitation, removeTeamMember, resendTeamInvitation, revokeTeamInvitation, updateTeamRole } from "../services/projectApi";
+import type { ProjectRole, ProjectSummary, ReceivedTeamInvitation, TeamAuditEntry, TeamInvitation, TeamMember } from "../types/api";
 import { formatIstDate, formatIstDateTime } from "../utils/dateTime";
+import { formatHumanLabel } from "../utils/humanLabels";
+import { useRefetchOnFocus } from "../hooks/useRefetchOnFocus";
+import { closeReviewAudio, playApprovalChime, playRejectionCue, prepareReviewAudio } from "../utils/reviewFeedback";
+
+type TeamNotice = { message: string; tone: "success" | "error" | "neutral" };
 
 const roleLabel: Record<ProjectRole, string> = {
     OWNER: "Owner",
@@ -16,6 +21,7 @@ const roleLabel: Record<ProjectRole, string> = {
 };
 
 function TeamAccessPage() {
+    const refreshVersion = useRefetchOnFocus();
     const { user } = useAuth();
     const [params, setParams] = useSearchParams();
     const projectId = params.get("projectId") ?? "";
@@ -23,14 +29,40 @@ function TeamAccessPage() {
     const [projectsLoaded, setProjectsLoaded] = useState(false);
     const [members, setMembers] = useState<TeamMember[]>([]);
     const [invites, setInvites] = useState<TeamInvitation[]>([]);
+    const [receivedInvites, setReceivedInvites] = useState<ReceivedTeamInvitation[]>([]);
+    const [receivedInvitesLoading, setReceivedInvitesLoading] = useState(true);
     const [audit, setAudit] = useState<TeamAuditEntry[]>([]);
     const [loadedTeamProjectId, setLoadedTeamProjectId] = useState<string | null>(null);
     const [email, setEmail] = useState("");
     const [role, setRole] = useState<ProjectRole>("DEVELOPER");
     const [error, setError] = useState("");
-    const [notice, setNotice] = useState("");
+    const [notice, setNotice] = useState<TeamNotice | null>(null);
+    const [sendingInvitation, setSendingInvitation] = useState(false);
+    const [resendingInvitationId, setResendingInvitationId] = useState<string | null>(null);
+    const [actingOnInvite, setActingOnInvite] = useState<string | null>(null);
+    const ownerEventIds = useRef(new Set<string>());
+    const teamActionBusy = useRef(false);
+    const recipientActionBusy = useRef(false);
+    const noticeTimeout = useRef<number | null>(null);
     const projectsLoading = !projectsLoaded;
     const teamLoading = Boolean(projectId && loadedTeamProjectId !== projectId);
+
+    useEffect(() => {
+        let active = true;
+        getReceivedTeamInvitations()
+            .then((items) => {
+                if (active) setReceivedInvites(items);
+            })
+            .catch((reason: unknown) => {
+                if (active) setError(getApiErrorMessage(reason));
+            })
+            .finally(() => {
+                if (active) setReceivedInvitesLoading(false);
+            });
+        return () => {
+            active = false;
+        };
+    }, [refreshVersion]);
 
     const reload = async (id: string) => {
         const currentMembers = await getTeamMembers(id);
@@ -68,10 +100,16 @@ function TeamAccessPage() {
         return () => {
             active = false;
         };
-    }, [setParams]);
+    }, [refreshVersion, setParams]);
 
     useEffect(() => {
-        if (!projectId) return;
+        if (!projectId) {
+            setMembers([]);
+            setInvites([]);
+            setAudit([]);
+            setLoadedTeamProjectId(null);
+            return;
+        }
         let active = true;
         const load = async () => {
             try {
@@ -95,34 +133,185 @@ function TeamAccessPage() {
         return () => {
             active = false;
         };
-    }, [projectId, user?.id]);
+    }, [projectId, refreshVersion, user?.id]);
 
     const me = members.find((member) => member.userId === user?.id);
     const owner = me?.role === "OWNER";
     const manager = me?.role === "PROJECT_MANAGER";
     const canManage = owner || manager;
+    const presentNotice = useCallback((message: string, tone: TeamNotice["tone"]) => {
+        setNotice({ message, tone });
+        if (noticeTimeout.current != null) window.clearTimeout(noticeTimeout.current);
+        noticeTimeout.current = window.setTimeout(() => setNotice(null), tone === "error" ? 6000 : 4200);
+    }, []);
+    useEffect(() => () => {
+        if (noticeTimeout.current != null) window.clearTimeout(noticeTimeout.current);
+    }, []);
     const choices = owner
         ? ["PROJECT_MANAGER", "DEVELOPER", "VIEWER"] as ProjectRole[]
         : ["DEVELOPER", "VIEWER"] as ProjectRole[];
     const roleSelection = choices.includes(role) ? role : choices[0];
 
     const doAction = async (action: () => Promise<unknown>, message?: string) => {
+        if (teamActionBusy.current) return null;
+        teamActionBusy.current = true;
+        const actionAudio = prepareReviewAudio();
         try {
             setError("");
-            const result = await action();
-            if (projectId) await reload(projectId);
-            if (message) setNotice(message);
+            setNotice(null);
+            let result: unknown;
+            try {
+                result = await action();
+            } catch (reason: unknown) {
+                presentNotice(getApiErrorMessage(reason), "error");
+                if (actionAudio) playRejectionCue(actionAudio);
+                return null;
+            }
+            if (message) {
+                presentNotice(message, "success");
+                if (actionAudio) playApprovalChime(actionAudio);
+            } else {
+                closeReviewAudio(actionAudio);
+            }
+            if (projectId) {
+                try {
+                    await reload(projectId);
+                } catch {
+                    presentNotice(message
+                        ? `${message} The latest team state could not be refreshed; reload the page to update it.`
+                        : "The action succeeded, but team state could not be refreshed; reload the page to update it.", "neutral");
+                }
+            }
             return result;
-        } catch (reason: unknown) {
-            setError(getApiErrorMessage(reason));
-            return null;
+        } finally {
+            teamActionBusy.current = false;
         }
+    };
+
+    const respondToInvitation = async (invitation: ReceivedTeamInvitation, action: "accept" | "reject") => {
+        if (recipientActionBusy.current) return;
+        recipientActionBusy.current = true;
+        const actionAudio = prepareReviewAudio();
+        setActingOnInvite(invitation.id);
+        setError("");
+        setNotice(null);
+        try {
+            let result: Awaited<ReturnType<typeof acceptReceivedTeamInvitation>>;
+            try {
+                result = action === "accept"
+                    ? await acceptReceivedTeamInvitation(invitation.id)
+                    : await rejectReceivedTeamInvitation(invitation.id);
+            } catch (reason: unknown) {
+                presentNotice(getApiErrorMessage(reason), "error");
+                if (actionAudio) playRejectionCue(actionAudio);
+                getReceivedTeamInvitations().then(setReceivedInvites).catch(() => undefined);
+                return;
+            }
+
+            const tone = result.successful
+                ? action === "accept" ? "success" : "neutral"
+                : "error";
+            presentNotice(result.message, tone);
+            if (actionAudio) {
+                if (!result.successful || action === "reject") playRejectionCue(actionAudio);
+                else playApprovalChime(actionAudio);
+            }
+            try {
+                const [availableInvitations, availableProjects] = await Promise.all([
+                    getReceivedTeamInvitations(),
+                    action === "accept" && result.successful ? getProjects() : Promise.resolve(null),
+                ]);
+                setReceivedInvites(availableInvitations);
+                if (availableProjects) {
+                    setProjects(availableProjects);
+                    setProjectsLoaded(true);
+                    setParams({ projectId: result.projectId });
+                }
+            } catch {
+                presentNotice(`${result.message} The invitation list could not be refreshed; reload the page to update it.`, "neutral");
+            }
+        } finally {
+            recipientActionBusy.current = false;
+            setActingOnInvite(null);
+        }
+    };
+
+    const resendInvitation = async (invitationId: string) => {
+        setResendingInvitationId(invitationId);
+        await doAction(() => resendTeamInvitation(projectId, invitationId), "Invitation email resent.");
+        setResendingInvitationId(null);
     };
 
     const copy = async (text: string) => {
         await navigator.clipboard.writeText(text);
-        setNotice("Link copied.");
+        presentNotice("Link copied.", "neutral");
     };
+
+    useEffect(() => {
+        ownerEventIds.current.clear();
+        if (!owner || !projectId || !user?.id) return;
+
+        let active = true;
+        let initialized = false;
+        const notifyOwner = (entries: TeamAuditEntry[]) => {
+            const unseen = entries.filter((entry) => {
+                const key = `briefready:team-notice:${user.id}:${projectId}:${entry.id}`;
+                try {
+                    if (window.localStorage.getItem(key)) return false;
+                    window.localStorage.setItem(key, "shown");
+                } catch {
+                    // Sound and notification feedback are best-effort if storage is unavailable.
+                }
+                return true;
+            });
+            if (unseen.length === 0) return;
+            const acceptedCount = unseen.filter((entry) => entry.eventType === "INVITATION_ACCEPTED").length;
+            const rejectedCount = unseen.length - acceptedCount;
+            const tone = rejectedCount > 0 ? "neutral" : "success";
+            const message = unseen.length === 1
+                ? `${unseen[0].subject || "A collaborator"} ${acceptedCount ? "accepted" : "rejected"} the project invitation.`
+                : `Invitation responses: ${acceptedCount} accepted and ${rejectedCount} rejected (${unseen.map((entry) => entry.subject || "recipient").join(", ")}).`;
+            presentNotice(message, tone);
+            const audio = prepareReviewAudio();
+            if (audio) {
+                if (rejectedCount === 0) playApprovalChime(audio);
+                else playRejectionCue(audio);
+            }
+        };
+        const poll = async () => {
+            try {
+                const entries = await getTeamAudit(projectId);
+                if (!active) return;
+                setAudit(entries);
+                const invitationResponses = entries.filter((entry) =>
+                    entry.eventType === "INVITATION_ACCEPTED" || entry.eventType === "INVITATION_REJECTED");
+                if (!initialized) {
+                    initialized = true;
+                    invitationResponses.forEach((entry) => {
+                        ownerEventIds.current.add(entry.id);
+                    });
+                    notifyOwner(invitationResponses.filter((entry) =>
+                        Date.now() - Date.parse(entry.createdAt) < 120_000));
+                    return;
+                }
+                const newResponses = invitationResponses.filter((entry) => {
+                    if (ownerEventIds.current.has(entry.id)) return false;
+                    ownerEventIds.current.add(entry.id);
+                    return true;
+                });
+                notifyOwner(newResponses);
+            } catch {
+                // The normal access-history load remains available if a background refresh fails.
+            }
+        };
+
+        void poll();
+        const interval = window.setInterval(() => { void poll(); }, 12_000);
+        return () => {
+            active = false;
+            window.clearInterval(interval);
+        };
+    }, [owner, presentNotice, projectId, user?.id]);
 
     const transferCandidates = useMemo(
         () => members.filter((member) => member.userId !== user?.id),
@@ -147,7 +336,13 @@ function TeamAccessPage() {
                 </select>
             </header>
             {error && <p role="alert" className="page-error">{error}</p>}
-            {notice && <p role="status" className="team-notice">{notice}</p>}
+            {notice && <div role={notice.tone === "error" ? "alert" : "status"}
+                aria-live={notice.tone === "error" ? "assertive" : "polite"}
+                className={`adversarial-toast-stack${notice.tone === "success" ? "" : ` adversarial-toast-stack--${notice.tone}`}`}>
+                {notice.tone === "success" ? <Check size={17}/> : <CircleAlert size={17}/>}
+                <span>{notice.message}</span>
+                <button type="button" aria-label="Dismiss notification" onClick={() => setNotice(null)}><X size={15}/></button>
+            </div>}
 
             {projectsLoading || teamLoading ? (
                 <section className="team-loading-skeleton" role="status" aria-label="Loading team access">
@@ -165,6 +360,32 @@ function TeamAccessPage() {
                 </section>
             ) : (
                 <>
+                    <section className="team-section">
+                        <h2>Invites for You <span>{receivedInvites.filter((invitation) => invitation.status === "PENDING").length}</span></h2>
+                        {receivedInvitesLoading ? (
+                            <p className="muted" role="status">Loading your invitations…</p>
+                        ) : receivedInvites.length ? receivedInvites.map((invitation) => (
+                            <article className="team-row" key={invitation.id}>
+                                <div>
+                                    <strong>{invitation.projectName}</strong>
+                                    <small>From {invitation.invitedBy} · {roleLabel[invitation.role]} · invited {formatIstDateTime(invitation.createdAt)} · expires {formatIstDate(invitation.expiresAt)}</small>
+                                </div>
+                                <span className="role-pill">{invitation.status.toLowerCase()}</span>
+                                {invitation.status === "PENDING" && <>
+                                    <button className="primary-button" type="button" disabled={actingOnInvite === invitation.id}
+                                        onClick={() => void respondToInvitation(invitation, "accept")}>
+                                        {actingOnInvite === invitation.id ? "Please wait…" : "Accept"}
+                                    </button>
+                                    <button className="secondary-button" type="button" disabled={actingOnInvite === invitation.id}
+                                        onClick={() => void respondToInvitation(invitation, "reject")}>Decline</button>
+                                </>}
+                            </article>
+                        )) : <p className="muted">No invitations for your email right now.</p>}
+                    </section>
+
+                    {!projectId && projects.length === 0 && <p className="muted">Accept an invitation to get started with a project.</p>}
+
+                    {projectId && <>
                     <section className="team-section">
                         <h2>Members <span>{members.length}</span></h2>
                         {members.map((member) => {
@@ -192,7 +413,7 @@ function TeamAccessPage() {
                                                 projectId,
                                                 member.userId,
                                                 event.target.value as ProjectRole,
-                                            ))}
+                                            ), "Member role updated.")}
                                         >
                                             {(owner
                                                 ? ["PROJECT_MANAGER", "DEVELOPER", "VIEWER"]
@@ -223,34 +444,36 @@ function TeamAccessPage() {
                             <h2>Invite someone</h2>
                             <form className="team-invite-form" onSubmit={async (event) => {
                                 event.preventDefault();
+                                setSendingInvitation(true);
                                 const result = await doAction(
                                     () => inviteTeamMember(projectId, email, roleSelection),
-                                    "Invitation created.",
+                                    "Invitation email sent.",
                                 );
-                                if (result && typeof result === "object" && "acceptanceUrl" in result) {
-                                    await copy(String((result as { acceptanceUrl: string }).acceptanceUrl));
+                                if (result) {
+                                    setEmail("");
                                 }
-                                setEmail("");
+                                setSendingInvitation(false);
                             }}>
                                 <label>Email address<input required type="email" value={email} onChange={(event) => setEmail(event.target.value)} placeholder="name@example.com" /></label>
                                 <label>Project role<select value={roleSelection} onChange={(event) => setRole(event.target.value as ProjectRole)}>{choices.map((item) => <option key={item} value={item}>{roleLabel[item]}</option>)}</select></label>
-                                <button className="primary-button"><UserPlus size={16} /> Create invitation</button>
+                                <button className="primary-button" disabled={sendingInvitation}><UserPlus size={16} /> {sendingInvitation ? "Sending…" : "Send invitation"}</button>
                             </form>
-                            <p className="muted">The invitation link is copied after it is created. It expires after seven days.</p>
+                            <p className="muted">An email with a secure invitation link will be sent. Invitations expire after seven days.</p>
                         </section>
                     )}
 
                     {canManage && (
                         <section className="team-section">
-                            <h2>Pending invitations</h2>
-                            {invites.filter((invitation) => invitation.status === "PENDING").map((invitation) => (
+                            <h2>Invitations</h2>
+                            {invites.map((invitation) => (
                                 <article className="team-row" key={invitation.id}>
-                                    <div><strong>{invitation.email}</strong><small>{roleLabel[invitation.role]} · expires {formatIstDate(invitation.expiresAt)}</small></div>
-                                    <span className="role-pill">Pending</span>
-                                    <button className="icon-button" title="Revoke invitation" onClick={() => void doAction(() => revokeTeamInvitation(projectId, invitation.id), "Invitation revoked.")}>Revoke</button>
+                                    <div><strong>{invitation.email}</strong><small>{roleLabel[invitation.role]} · invited {formatIstDateTime(invitation.createdAt)} · expires {formatIstDate(invitation.expiresAt)}</small></div>
+                                    <span className="role-pill">{invitation.status.toLowerCase()}</span>
+                                    {(invitation.status === "PENDING" || invitation.status === "EXPIRED") && <button className="secondary-button" type="button" disabled={resendingInvitationId === invitation.id} onClick={() => void resendInvitation(invitation.id)}>{resendingInvitationId === invitation.id ? "Sending…" : "Resend"}</button>}
+                                    {invitation.status === "PENDING" && <button className="icon-button" type="button" title="Revoke invitation" onClick={() => void doAction(() => revokeTeamInvitation(projectId, invitation.id), "Invitation revoked.")}>Revoke</button>}
                                 </article>
                             ))}
-                            {!invites.some((invitation) => invitation.status === "PENDING") && <p className="muted">No pending invitations.</p>}
+                            {!invites.length && <p className="muted">No invitations yet.</p>}
                         </section>
                     )}
 
@@ -279,12 +502,13 @@ function TeamAccessPage() {
                             <h2>Access history</h2>
                             {audit.slice(0, 12).map((entry) => (
                                 <article className="team-row" key={entry.id}>
-                                    <div><strong>{entry.eventType.replaceAll("_", " ")}</strong><small>{entry.actor} · {entry.subject}{entry.details ? ` · ${entry.details}` : ""}</small></div>
+                                    <div><strong>{formatHumanLabel(entry.eventType)}</strong><small>{entry.actor} · {entry.subject}{entry.details ? ` · ${entry.details}` : ""}</small></div>
                                     <time>{formatIstDateTime(entry.createdAt)}</time>
                                 </article>
                             ))}
                         </section>
                     )}
+                    </>}
                 </>
             )}
         </section>

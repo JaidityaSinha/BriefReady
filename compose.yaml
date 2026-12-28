@@ -50,6 +50,17 @@ services:
       LEGACY_PROJECT_OWNER_EMAIL: ${LEGACY_PROJECT_OWNER_EMAIL:-}
       SCOPE_DRIFT_CLARIFICATION_THRESHOLD: ${SCOPE_DRIFT_CLARIFICATION_THRESHOLD:-}
       FRONTEND_ORIGIN: http://localhost:3000
+      SMTP_HOST: ${SMTP_HOST:-}
+      SMTP_PORT: ${SMTP_PORT:-587}
+      SMTP_USERNAME: ${SMTP_USERNAME:-}
+      SMTP_PASSWORD: ${SMTP_PASSWORD:-}
+      SMTP_AUTH: ${SMTP_AUTH:-true}
+      SMTP_STARTTLS: ${SMTP_STARTTLS:-true}
+      SMTP_SSL: ${SMTP_SSL:-false}
+      SMTP_CONNECTION_TIMEOUT: ${SMTP_CONNECTION_TIMEOUT:-5000}
+      SMTP_TIMEOUT: ${SMTP_TIMEOUT:-5000}
+      SMTP_WRITE_TIMEOUT: ${SMTP_WRITE_TIMEOUT:-5000}
+      INVITATION_FROM_EMAIL: ${INVITATION_FROM_EMAIL:-}
       PORT: 8080
     depends_on:
       db:
@@ -105,6 +116,9 @@ services:
         psql -v ON_ERROR_STOP=1 -f /migrations/V8__adversarial_analysts_and_review.sql
         psql -v ON_ERROR_STOP=1 -f /migrations/V9__adversarial_resolution_patches_and_staleness.sql
         psql -v ON_ERROR_STOP=1 -f /migrations/V10__adversarial_review_patch_history.sql
+        psql -v ON_ERROR_STOP=1 -f /migrations/V11__project_invitation_rejection.sql
+        psql -v ON_ERROR_STOP=1 -f /migrations/V12__archive_deleted_projects.sql
+        psql -v ON_ERROR_STOP=1 -f /migrations/V13__brief_version_patch_component.sql
 
         echo "Database migrations completed successfully."
     networks:

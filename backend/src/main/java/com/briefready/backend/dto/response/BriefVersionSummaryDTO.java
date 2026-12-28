@@ -20,6 +20,8 @@ public class BriefVersionSummaryDTO {
 
     private Integer minorVersion;
 
+    private Integer patchVersion;
+
     private String versionLabel;
 
     private String changeSummary;

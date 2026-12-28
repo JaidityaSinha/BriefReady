@@ -14,6 +14,7 @@ import {
 } from "../services/projectApi";
 import Skeleton from "../components/ui/Skeleton";
 import ProjectSelector from "../components/ui/ProjectSelector";
+import { useRefetchOnFocus } from "../hooks/useRefetchOnFocus";
 import type {
     BriefSnapshot,
     BriefVersionResponse,
@@ -151,6 +152,7 @@ function compareSnapshots(
 }
 
 function BriefHistoryPage() {
+    const refreshVersion = useRefetchOnFocus();
     const [searchParams, setSearchParams] = useSearchParams();
     const projectId = searchParams.get("projectId") ?? "";
     const requestedVersionNumber = searchParams.get("versionNumber");
@@ -193,10 +195,18 @@ function BriefHistoryPage() {
         return () => {
             active = false;
         };
-    }, [setSearchParams]);
+    }, [refreshVersion, setSearchParams]);
 
     useEffect(() => {
-        if (!projectId) return;
+        if (!projectId) {
+            setVersionsProjectId("");
+            setVersions([]);
+            setSelectedVersionNumber(null);
+            setCurrentVersion(null);
+            setPreviousVersion(null);
+            setVersionsLoading(false);
+            return;
+        }
         let active = true;
         getProjectVersions(projectId)
             .then((result) => {
@@ -222,7 +232,7 @@ function BriefHistoryPage() {
         return () => {
             active = false;
         };
-    }, [projectId, requestedVersionNumber]);
+    }, [projectId, refreshVersion, requestedVersionNumber]);
 
     useEffect(() => {
         if (!projectId
@@ -252,7 +262,7 @@ function BriefHistoryPage() {
         return () => {
             active = false;
         };
-    }, [projectId, selectedVersionNumber, versions, versionsProjectId]);
+    }, [projectId, refreshVersion, selectedVersionNumber, versions, versionsProjectId]);
 
     const selectedSummary = useMemo(
         () => versions.find(

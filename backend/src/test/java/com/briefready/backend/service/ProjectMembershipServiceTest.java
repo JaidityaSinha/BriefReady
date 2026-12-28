@@ -53,7 +53,7 @@ class ProjectMembershipServiceTest {
         ProjectMembershipRepository memberships =
                 mock(ProjectMembershipRepository.class);
         UserAccountRepository users = mock(UserAccountRepository.class);
-        when(projects.findAllByOrderByUpdatedAtDesc())
+        when(projects.findByDeletedAtIsNullOrderByUpdatedAtDesc())
                 .thenReturn(List.of(unowned, alreadyOwned));
         when(users.findByEmail("owner@example.com"))
                 .thenReturn(Optional.of(user));
@@ -80,7 +80,7 @@ class ProjectMembershipServiceTest {
     @Test
     void legacyBootstrapFailsWhenConfiguredOwnerDoesNotExist() {
         ProjectRepository projects = mock(ProjectRepository.class);
-        when(projects.findAllByOrderByUpdatedAtDesc()).thenReturn(
+        when(projects.findByDeletedAtIsNullOrderByUpdatedAtDesc()).thenReturn(
                 List.of(Project.builder().id(UUID.randomUUID()).build()));
         UserAccountRepository users = mock(UserAccountRepository.class);
         when(users.findByEmail("missing@example.com"))

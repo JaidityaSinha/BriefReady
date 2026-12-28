@@ -20,6 +20,7 @@ public class BriefVersionResponseDTO {
 
     private Integer majorVersion;
     private Integer minorVersion;
+    private Integer patchVersion;
 
     private String versionLabel;
     private JsonNode snapshot;

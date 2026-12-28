@@ -8,6 +8,8 @@ import com.briefready.backend.entity.Evidence;
 import com.briefready.backend.entity.BriefVersion;
 import com.briefready.backend.entity.Decision;
 import com.briefready.backend.entity.RequirementRelation;
+import com.briefready.backend.entity.ProjectMembership;
+import com.briefready.backend.entity.UserAccount;
 import com.briefready.backend.dto.response.EvidenceDTO;
 import com.briefready.backend.dto.response.ScopeDriftChangeDTO;
 import com.briefready.backend.enums.ApprovalStatus;
@@ -18,11 +20,14 @@ import com.briefready.backend.enums.ScopeChangeReviewStatus;
 import com.briefready.backend.enums.ScopeChangeType;
 import com.briefready.backend.enums.ScopeImpact;
 import com.briefready.backend.enums.RelationType;
+import com.briefready.backend.enums.ProjectRole;
 import com.briefready.backend.repository.BriefVersionRepository;
 import com.briefready.backend.repository.DecisionRepository;
 import com.briefready.backend.repository.EvidenceRepository;
 import com.briefready.backend.repository.ClarificationRepository;
 import com.briefready.backend.repository.ProjectRepository;
+import com.briefready.backend.repository.ProjectMembershipRepository;
+import com.briefready.backend.repository.UserAccountRepository;
 import com.briefready.backend.repository.RequirementRelationRepository;
 import com.briefready.backend.repository.RequirementRepository;
 import com.briefready.backend.repository.ScopeChangeRepository;
@@ -38,6 +43,7 @@ import org.springframework.boot.test.context.SpringBootTest;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.util.List;
@@ -60,6 +66,12 @@ class BackendApplicationTests {
 
 	@Autowired
 	private ProjectRepository projectRepository;
+
+	@Autowired
+	private ProjectMembershipRepository projectMembershipRepository;
+
+	@Autowired
+	private UserAccountRepository userAccountRepository;
 
 	@Autowired
 	private RequirementRepository requirementRepository;
@@ -148,10 +160,21 @@ class BackendApplicationTests {
 	}
 
 	@Test
-	void deletesAnalyzedProjectAndAllAssociatedRecords() {
+	void deletingProjectRetainsProjectDataForAuditHistory() {
 		Project project = projectRepository.save(Project.builder()
 				.name("Project to remove")
 				.originalRequest("Build a project")
+				.build());
+		var owner = userAccountRepository.save(UserAccount.builder()
+				.email(UUID.randomUUID() + "@example.com")
+				.displayName("Archive Owner")
+				.passwordHash("not-used")
+				.build());
+		projectMembershipRepository.save(ProjectMembership.builder()
+				.project(project)
+				.user(owner)
+				.role(ProjectRole.OWNER)
+				.active(true)
 				.build());
 
 		Requirement requirement = requirementRepository.save(
@@ -220,18 +243,21 @@ class BackendApplicationTests {
 				.changeSummary("Initial brief")
 				.build());
 
-		projectDeletionService.deleteProject(project.getId());
+		projectDeletionService.deleteProject(project.getId(), owner.getId());
 
-		assertFalse(projectRepository.existsById(project.getId()));
-		assertTrue(requirementRepository.findByProjectId(project.getId()).isEmpty());
-		assertTrue(clarificationRepository.findByProjectId(project.getId()).isEmpty());
-		assertTrue(decisionRepository.findByProjectId(project.getId()).isEmpty());
-		assertTrue(evidenceRepository.findByProjectId(project.getId()).isEmpty());
-		assertTrue(relationRepository.findByProjectId(project.getId()).isEmpty());
-		assertTrue(briefVersionRepository
-				.findByProjectIdOrderByVersionNumberDesc(project.getId()).isEmpty());
-		assertTrue(scopeChangeRepository
-				.findByProjectIdOrderByCreatedAtDesc(project.getId()).isEmpty());
+		assertTrue(projectRepository.existsById(project.getId()));
+		assertEquals(1, requirementRepository.findByProjectId(project.getId()).size());
+		assertEquals(1, clarificationRepository.findByProjectId(project.getId()).size());
+		assertEquals(1, decisionRepository.findByProjectId(project.getId()).size());
+		assertEquals(1, evidenceRepository.findByProjectId(project.getId()).size());
+		assertEquals(1, relationRepository.findByProjectId(project.getId()).size());
+		assertEquals(1, briefVersionRepository
+				.findByProjectIdOrderByVersionNumberDesc(project.getId()).size());
+		assertEquals(1, scopeChangeRepository
+				.findByProjectIdOrderByCreatedAtDesc(project.getId()).size());
+		assertNotNull(projectRepository.findById(project.getId()).orElseThrow().getDeletedAt());
+		assertFalse(projectMembershipRepository
+				.findByProjectIdAndUserId(project.getId(), owner.getId()).orElseThrow().isActive());
 	}
 
 	@Test
@@ -326,18 +352,15 @@ class BackendApplicationTests {
 		assertEquals(requirement.getId(),
 				pendingEvidence.getRequirement().getId());
 
-		// Scope Drift incorporation creates a minor version: 1.1
+		// A proposal awaiting final requirement approval is not a committed version.
 		var beforeApproval = projectReadService.getBriefVersion(
-				project.getId(), 2
+				project.getId(), 1
 		);
 
-		assertEquals("1.1",
-				beforeApproval.getVersionLabel());
-
-		assertEquals("PENDING_REQUIREMENT_REVIEW",
-				beforeApproval.getSnapshot().get("scopeChanges").get(0)
-						.get("evidence").get(0)
-						.get("lifecycleStatus").asString());
+		assertEquals("1.0.0", beforeApproval.getVersionLabel());
+		assertEquals(1, briefVersionRepository
+				.findByProjectIdOrderByVersionNumberDesc(project.getId()).size());
+		assertEquals(0, beforeApproval.getSnapshot().get("scopeChanges").size());
 
 		Evidence retainedOriginal = evidenceRepository
 				.findByProjectId(project.getId())
@@ -356,7 +379,7 @@ class BackendApplicationTests {
 				.orElseThrow()
 				.getSnapshot());
 
-		// Requirement approval creates a major version: 2.0
+		// Final Scope Drift approval commits one minor version: 1.1.0.
 		projectMutationService.approveRequirement(
 				project.getId(),
 				requirement.getId()
@@ -366,15 +389,15 @@ class BackendApplicationTests {
 				evidenceRepository.findByScopeChangeId(savedProposal.getId())
 						.get(0).getLifecycleStatus());
 
-		assertEquals(3, briefVersionRepository
+		assertEquals(2, briefVersionRepository
 				.findByProjectIdOrderByVersionNumberDesc(project.getId())
 				.size());
 
 		var afterApproval = projectReadService.getBriefVersion(
-				project.getId(), 3
+				project.getId(), 2
 		);
 
-		assertEquals("2.0", afterApproval.getVersionLabel());
+		assertEquals("1.1.0", afterApproval.getVersionLabel());
 
 		assertEquals("ACTIVE",
 				afterApproval.getSnapshot().get("scopeChanges").get(0)
@@ -425,11 +448,12 @@ class BackendApplicationTests {
 		);
 
 		assertEquals(
-				List.of("4.0", "3.0", "2.0", "1.0"),
+				List.of("4.0.0", "3.0.0", "2.0.0", "1.0.0"),
 				versions.stream()
 						.map(version -> BriefVersioningService.versionLabel(
 								version.getMajorVersion(),
-								version.getMinorVersion()
+								version.getMinorVersion(),
+								version.getPatchVersion()
 						))
 						.toList()
 		);

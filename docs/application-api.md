@@ -90,12 +90,12 @@ Graph node types are `SOURCE`, `REQUIREMENT`, `EVIDENCE`, `CLARIFICATION`, and `
 | Method | Route | Behavior |
 |---|---|---|
 | POST | `/api/v1/projects/{projectId}/requirements` | Add a requirement as `INFERRED` and `PENDING` |
-| PUT | `/api/v1/projects/{projectId}/requirements/{requirementId}` | Update title/description; reset approval to `PENDING` |
+| PUT | `/api/v1/projects/{projectId}/requirements/{requirementId}` | Update title/description only if `expectedVersionNumber` is current; reset approval to `PENDING` |
 | POST | `/api/v1/projects/{projectId}/requirements/{requirementId}/approve` | Approve a requirement |
 | POST | `/api/v1/projects/{projectId}/requirements/{requirementId}/reject` | Reject a requirement |
 | DELETE | `/api/v1/projects/{projectId}/requirements/{requirementId}` | Delete requirement and its evidence/edges |
 
-Create and update requirement bodies:
+Create requirement body:
 
 ```json
 {
@@ -103,6 +103,10 @@ Create and update requirement bodies:
   "description": "Users can log in."
 }
 ```
+
+Requirement updates also include `expectedVersionNumber` from the newest brief
+version the editor loaded (use `0` when the project has no versions). A stale
+version returns `409` without applying the update.
 
 Deleting a requirement removes its evidence and graph edges. Related clarifications and decisions are retained; the clarification is detached from the deleted requirement.
 
@@ -118,9 +122,13 @@ Answer body:
 
 ```json
 {
-  "answer": "Use the client's existing provider."
+  "answer": "Use the client's existing provider.",
+  "expectedVersionNumber": 4
 }
 ```
+
+Clarification answers use the same current-version check and return `409` if
+another member changed the project since the editor loaded it.
 
 Decision body:
 
@@ -154,7 +162,12 @@ Scope Drift compares requests with the current accepted active requirement conte
 
 ## Versioning and errors
 
-Every effective requirement edit, approval change, clarification answer/resolution, or decision creates a new immutable brief version. No-op edits do not create a version. Invalid request bodies return `400`; missing projects/resources return `404`; invalid workflow transitions return `409`.
+Every effective requirement edit, approval change, clarification answer/resolution, or decision creates a new immutable brief version. No-op edits do not create a version. Requirement edits and clarification answers include the latest brief version as a concurrency precondition; stale edits return `409`. Invalid request bodies return `400`; missing projects/resources return `404`; invalid workflow transitions return `409`.
+
+Project deletion archives the project, disables its memberships, revokes pending
+invitations and ownership transfers, and retains linked project records and
+audit history. Archived projects are excluded from active project listings and
+all protected project APIs.
 
 ## Adversarial analysis runs
 
@@ -177,9 +190,11 @@ The backend permits browser requests from `http://localhost:5173` by default. Se
 
 # Team and access
 
-All project team routes require a bearer token. Project membership is checked by
-the backend on every request. Members can list active members; Owners and Project
-Managers can view invitation history and project audit events.
+All project team routes require a bearer token. Project membership and role checks
+are enforced by the backend on every request. Owners and Project Managers can
+create, resend, and revoke invitations; Project Managers may invite Developers
+and Viewers only. Every authenticated user can read invitations addressed to
+their account email and accept or reject them.
 
 | Method | Path | Purpose |
 | --- | --- | --- |
@@ -190,17 +205,30 @@ Managers can view invitation history and project audit events.
 | POST | `/api/v1/projects/{projectId}/team/invitations` | Invite by email with `{ "email": "...", "role": "DEVELOPER" }` |
 | GET | `/api/v1/projects/{projectId}/team/invitations` | List invitation state (never returns tokens) |
 | POST | `/api/v1/projects/{projectId}/team/invitations/{invitationId}/revoke` | Revoke a pending invitation |
+| POST | `/api/v1/projects/{projectId}/team/invitations/{invitationId}/resend` | Resend an invitation and replace its token/expiry |
+| GET | `/api/v1/team/invitations/received` | List invitations addressed to the signed-in email |
+| POST | `/api/v1/team/invitations/{invitationId}/accept` | Accept an inbox invitation as the invited email |
+| POST | `/api/v1/team/invitations/{invitationId}/reject` | Reject an inbox invitation as the invited email |
 | POST | `/api/v1/team/invitations/accept` | Accept with `{ "token": "..." }` while signed in as the invited email |
 | POST | `/api/v1/projects/{projectId}/team/ownership-transfers` | Propose transfer with `{ "userId": "..." }` |
 | POST | `/api/v1/team/ownership-transfers/accept` | Recipient accepts with `{ "token": "..." }` |
 | POST | `/api/v1/projects/{projectId}/team/ownership-transfers/{transferId}/revoke` | Revoke a pending transfer |
 | GET | `/api/v1/projects/{projectId}/team/audit` | Read team lifecycle audit history |
 
-New invitation and transfer responses contain a one-time `acceptanceUrl`. The
-raw random token is not persisted; only its SHA-256 hash is stored. Tokens are
-single-use and expire after seven days. Acceptance returns `410 Gone` when an
-expired token is first presented and persists its `EXPIRED` state. Invitations
-have `PENDING`, `ACCEPTED`, `EXPIRED`, or `REVOKED` state.
+Invitation emails contain a one-time `acceptanceUrl`. The raw random invitation
+token is not returned in API responses or persisted; only its SHA-256 hash is
+stored. Tokens are single-use
+and expire after seven days. Email send failure returns `503 Service Unavailable`
+and rolls back the invitation. Expired and revoked invitations cannot be
+accepted; invitation states are `PENDING`, `ACCEPTED`, `REJECTED`, `EXPIRED`,
+and `REVOKED`. Inbox actions verify the authenticated account email and
+acceptance creates membership with the exact invited role in the same transaction.
+
+Configure the API with `SMTP_HOST`, `SMTP_PORT`, `SMTP_USERNAME`, `SMTP_PASSWORD`,
+`SMTP_AUTH`, `SMTP_STARTTLS`, `SMTP_SSL`, `SMTP_CONNECTION_TIMEOUT`,
+`SMTP_TIMEOUT`, `SMTP_WRITE_TIMEOUT`, and `INVITATION_FROM_EMAIL`. Set these as
+Railway backend-service variables using credentials and a verified sender from
+your SMTP provider; never put SMTP credentials in frontend variables.
 
 Owners can invite Project Managers, Developers, and Viewers. Project Managers
 can invite and manage Developers and Viewers only. Only an Owner can initiate a

@@ -211,7 +211,8 @@ public class AdversarialGraphService {
         String id = "brief-version:" + version.getId();
         Map<String, Object> details = data("briefVersionId", version.getId(),
                 "versionNumber", version.getVersionNumber(),
-                "versionLabel", version.getMajorVersion() + "." + version.getMinorVersion(),
+                "versionLabel", BriefVersioningService.versionLabel(version.getMajorVersion(),
+                        version.getMinorVersion(), version.getPatchVersion()),
                 "changeSummary", version.getChangeSummary(), "createdAt", version.getCreatedAt(), "role", role);
         if ("BRIEF_PATCH".equals(type)) {
             try {
@@ -221,7 +222,8 @@ public class AdversarialGraphService {
                 throw new IllegalStateException("Stored brief version is invalid", exception);
             }
         }
-        addNode(nodes, id, type, "Brief v" + version.getMajorVersion() + "." + version.getMinorVersion(), details);
+        addNode(nodes, id, type, "Brief v" + BriefVersioningService.versionLabel(version.getMajorVersion(),
+                version.getMinorVersion(), version.getPatchVersion()), details);
         return id;
     }
 

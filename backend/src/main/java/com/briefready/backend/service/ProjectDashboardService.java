@@ -38,7 +38,7 @@ public class ProjectDashboardService {
 
     @Transactional(readOnly = true)
     public List<ProjectDashboardItemDTO> getDashboard() {
-        return projectRepository.findAllByOrderByUpdatedAtDesc().stream()
+        return projectRepository.findByDeletedAtIsNullOrderByUpdatedAtDesc().stream()
                 .map(this::toDashboardItem)
                 .toList();
     }

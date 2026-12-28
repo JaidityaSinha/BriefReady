@@ -11,6 +11,8 @@ public interface BriefVersionRepository extends JpaRepository<BriefVersion, UUID
 
     List<BriefVersion> findByProjectIdOrderByVersionNumberDesc(UUID projectId);
 
+    Optional<BriefVersion> findFirstByProjectIdOrderByVersionNumberDesc(UUID projectId);
+
     Optional<BriefVersion> findByProjectIdAndVersionNumber(
             UUID projectId, Integer versionNumber);
 }

@@ -9,6 +9,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import tools.jackson.core.JacksonException;
 import tools.jackson.databind.ObjectMapper;
+import tools.jackson.databind.node.ObjectNode;
 
 import java.nio.charset.StandardCharsets;
 import java.util.*;
@@ -50,7 +51,7 @@ public class ProjectReadService {
 
     @Transactional(readOnly = true)
     public List<ProjectResponseDTO> getProjects() {
-        return projectRepository.findAllByOrderByUpdatedAtDesc().stream()
+        return projectRepository.findByDeletedAtIsNullOrderByUpdatedAtDesc().stream()
                 .map(project -> ProjectResponseDTO.builder()
                         .id(project.getId())
                         .name(project.getName())
@@ -264,9 +265,11 @@ public class ProjectReadService {
                         .versionNumber(version.getVersionNumber())
                         .majorVersion(version.getMajorVersion())
                         .minorVersion(version.getMinorVersion())
+                        .patchVersion(version.getPatchVersion())
                         .versionLabel(BriefVersioningService.versionLabel(
                                 version.getMajorVersion(),
-                                version.getMinorVersion()))
+                                version.getMinorVersion(),
+                                version.getPatchVersion()))
                         .changeSummary(version.getChangeSummary())
                         .createdAt(version.getCreatedAt())
                         .build())
@@ -286,16 +289,25 @@ public class ProjectReadService {
                                 + " was not found for project " + projectId));
 
         try {
+            ObjectNode snapshot = (ObjectNode) objectMapper.readTree(version.getSnapshot());
+            snapshot.put("versionNumber", version.getVersionNumber());
+            snapshot.put("majorVersion", version.getMajorVersion());
+            snapshot.put("minorVersion", version.getMinorVersion());
+            snapshot.put("patchVersion", version.getPatchVersion());
+            snapshot.put("versionLabel", BriefVersioningService.versionLabel(
+                    version.getMajorVersion(), version.getMinorVersion(), version.getPatchVersion()));
             return BriefVersionResponseDTO.builder()
                     .id(version.getId())
                     .projectId(projectId)
                     .versionNumber(version.getVersionNumber())
                     .majorVersion(version.getMajorVersion())
                     .minorVersion(version.getMinorVersion())
+                    .patchVersion(version.getPatchVersion())
                     .versionLabel(BriefVersioningService.versionLabel(
                             version.getMajorVersion(),
-                            version.getMinorVersion()))
-                    .snapshot(objectMapper.readTree(version.getSnapshot()))
+                            version.getMinorVersion(),
+                            version.getPatchVersion()))
+                    .snapshot(snapshot)
                     .changeSummary(version.getChangeSummary())
                     .createdAt(version.getCreatedAt())
                     .build();
@@ -307,12 +319,12 @@ public class ProjectReadService {
     }
 
     private Project requireProject(UUID projectId) {
-        return projectRepository.findById(projectId)
+        return projectRepository.findByIdAndDeletedAtIsNull(projectId)
                 .orElseThrow(() -> projectNotFound(projectId));
     }
 
     private void requireProjectExists(UUID projectId) {
-        if (!projectRepository.existsById(projectId)) {
+        if (projectRepository.findByIdAndDeletedAtIsNull(projectId).isEmpty()) {
             throw projectNotFound(projectId);
         }
     }

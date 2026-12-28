@@ -35,7 +35,7 @@ The AI service proposes structured findings. The Spring Boot API validates and p
 | `/adversarial-testing` | Run analyst checks and review findings |
 | `/adversarial-graph` | Explore the source, findings, and review history |
 | `/history` | Review saved brief versions and changes |
-| `/team` | Manage project members and invitations |
+| `/team` | Manage project members and invitations, and respond to invitations for your account |
 | `/invite`, `/ownership` | Accept a team invitation or ownership transfer |
 
 ### Adversarial reviews
@@ -136,6 +136,17 @@ Open [http://localhost:5173](http://localhost:5173).
 | `LEGACY_PROJECT_OWNER_EMAIL` | API | Optional existing account email to assign ownership of projects created before authentication |
 | `AI_SERVICE_URL` | API | Base URL of the AI service |
 | `FRONTEND_ORIGIN` | API | Allowed frontend origin for browser requests |
+| `SMTP_HOST` | API | SMTP server hostname used to deliver project invitations |
+| `SMTP_PORT` | API | SMTP port; defaults to `587` |
+| `SMTP_USERNAME` | API | SMTP account username, when required by the provider |
+| `SMTP_PASSWORD` | API | SMTP account password or provider app password; keep secret |
+| `SMTP_AUTH` | API | Whether SMTP authentication is enabled; defaults to `true` |
+| `SMTP_STARTTLS` | API | Enable STARTTLS; defaults to `true` |
+| `SMTP_SSL` | API | Enable implicit TLS (typically for port `465`); defaults to `false` |
+| `SMTP_CONNECTION_TIMEOUT` | API | SMTP connection timeout in milliseconds; defaults to `5000` |
+| `SMTP_TIMEOUT` | API | SMTP response timeout in milliseconds; defaults to `5000` |
+| `SMTP_WRITE_TIMEOUT` | API | SMTP write timeout in milliseconds; defaults to `5000` |
+| `INVITATION_FROM_EMAIL` | API | Verified sender address for BriefReady invitation emails |
 | `VITE_API_BASE_URL` | Frontend build/dev | API base URL, including `/api/v1`; defaults to local port 8080 |
 | `DDL_AUTO` | API | Hibernate schema behavior; local default is `update` |
 | `SHOW_SQL` | API | Enable Hibernate SQL logging; defaults to `false` |
@@ -153,7 +164,8 @@ For a production deployment:
 - Configure secrets through the hosting platform rather than committing them.
 - Point the frontend build’s `VITE_API_BASE_URL` to the public API base URL ending in `/api/v1`.
 - Set `FRONTEND_ORIGIN` to the deployed frontend origin and enable SPA fallback to `index.html` for the routes above.
-- Apply all SQL migration scripts under `backend/src/main/resources/db/migration` in version order (V1–V10), then set `DDL_AUTO=validate`.
+- Apply all SQL migration scripts under `backend/src/main/resources/db/migration` in version order (V1–V13), then set `DDL_AUTO=validate`.
+- On Railway, configure the SMTP variables above on the Spring Boot backend service with values from your mail provider. At minimum, set `SMTP_HOST`, `SMTP_PORT`, `SMTP_USERNAME`, `SMTP_PASSWORD`, and `INVITATION_FROM_EMAIL`; use provider-required values for `SMTP_AUTH`, `SMTP_STARTTLS`, and `SMTP_SSL`. Invitation creation returns an error and rolls back if SMTP delivery is unavailable.
 - Use a Java 25 runtime for the Spring API.
 
 **Access note:** The application requires sign-in and checks project membership and roles. Keep JWT, database, and AI-service credentials secret, and use HTTPS for deployed environments. CORS is not a substitute for authentication.
@@ -161,11 +173,49 @@ For a production deployment:
 ## Repository map
 
 ```text
-frontend/   React application, routes, UI, and API client
-backend/    Spring Boot API, validation, persistence, and migrations
-ai-service/ FastAPI analysis endpoints and Groq integration
-docs/       Application API and AI contract documentation
-compose.yaml Local multi-service deployment
+BriefReady/
+├── ai-service/                         FastAPI AI analysis service
+│   ├── api/                             Analysis and scope-drift endpoints
+│   ├── benchmarks/                      Analysis benchmark scripts
+│   ├── models/                           AI request/response schemas
+│   ├── services/                         Analysis and Groq integration
+│   ├── tests/                            AI service tests
+│   ├── main.py                           FastAPI application entry point
+│   └── requirements.txt                  Python dependencies
+├── backend/                             Spring Boot application API
+│   ├── src/main/java/com/briefready/backend/ Java application source
+│   │   ├── config/                       Application and security configuration
+│   │   ├── controller/                   HTTP API controllers
+│   │   ├── dto/
+│   │   │   ├── request/                   Incoming API data types
+│   │   │   └── response/                  Outgoing API data types
+│   │   ├── entity/                       Persisted domain models
+│   │   ├── exception/                    Error handling
+│   │   ├── repository/                   Database access
+│   │   └── service/                      Application and business logic
+│   ├── src/main/resources/
+│   │   └── db/migration/                 Versioned SQL migrations
+│   ├── src/test/java/com/briefready/backend/ Backend tests
+│   └── pom.xml                           Maven build and dependencies
+├── docs/                                 API and architecture documentation
+│   ├── application-api.md                Application API reference
+│   └── api-contract.md                   AI service contract
+├── frontend/                             React and TypeScript web application
+│   ├── public/                           Static assets
+│   ├── src/
+│   │   ├── components/
+│   │   │   ├── layout/                    App shell and navigation
+│   │   │   └── ui/                        Reusable interface components
+│   │   ├── contexts/                     React context providers
+│   │   ├── hooks/                        Reusable React hooks
+│   │   ├── pages/                        Route-level screens
+│   │   ├── services/                     API clients
+│   │   ├── types/                        Shared TypeScript types
+│   │   └── utils/                        Shared frontend utilities
+│   └── package.json                      Frontend scripts and dependencies
+├── compose.yaml                          Local multi-service deployment
+├── qodana.yaml                           Qodana code-quality configuration
+└── README.md                             Setup, usage, and project overview
 ```
 
 ## Developer commands

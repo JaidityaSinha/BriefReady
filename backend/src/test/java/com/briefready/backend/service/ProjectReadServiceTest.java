@@ -78,8 +78,7 @@ class ProjectReadServiceTest {
                 .reason("Exact source passage")
                 .build();
 
-        when(projects.findById(projectId)).thenReturn(Optional.of(project));
-        when(projects.existsById(projectId)).thenReturn(true);
+        when(projects.findByIdAndDeletedAtIsNull(projectId)).thenReturn(Optional.of(project));
         when(requirements.findByProjectId(projectId))
                 .thenReturn(List.of(requirement));
         when(evidence.findByProjectId(projectId))
@@ -126,7 +125,7 @@ class ProjectReadServiceTest {
                 .relationType(RelationType.EXTRACTED_FROM)
                 .build();
 
-        when(projects.findById(projectId)).thenReturn(Optional.of(project));
+        when(projects.findByIdAndDeletedAtIsNull(projectId)).thenReturn(Optional.of(project));
         when(requirements.findByProjectId(projectId)).thenReturn(List.of());
         when(evidence.findByProjectId(projectId)).thenReturn(List.of());
         when(clarifications.findByProjectId(projectId)).thenReturn(List.of());
@@ -147,22 +146,26 @@ class ProjectReadServiceTest {
                 .versionNumber(1)
                 .majorVersion(1)
                 .minorVersion(0)
-                .snapshot("{\"projectOverview\":\"Login\"}")
+                .snapshot("{\"projectOverview\":\"Login\",\"versionLabel\":\"1.0\"}")
                 .changeSummary("Initial")
                 .createdAt(UtcDateTime.now())
                 .build();
-        when(projects.existsById(projectId)).thenReturn(true);
+        when(projects.findByIdAndDeletedAtIsNull(projectId)).thenReturn(Optional.of(version.getProject()));
         when(versions.findByProjectIdAndVersionNumber(projectId, 1))
                 .thenReturn(Optional.of(version));
 
         var result = service.getBriefVersion(projectId, 1);
-        assertEquals("1.0", result.getVersionLabel());
+        assertEquals("1.0.0", result.getVersionLabel());
         assertEquals(1, result.getMajorVersion());
         assertEquals(0, result.getMinorVersion());
+        assertEquals(0, result.getPatchVersion());
+        assertEquals("1.0.0", result.getSnapshot().get("versionLabel").asString());
+        assertEquals(0, result.getSnapshot().get("patchVersion").asInt());
+        assertEquals("{\"projectOverview\":\"Login\",\"versionLabel\":\"1.0\"}", version.getSnapshot());
         assertEquals("Login", result.getSnapshot()
                 .get("projectOverview").asString());
 
-        when(projects.existsById(projectId)).thenReturn(false);
+        when(projects.findByIdAndDeletedAtIsNull(projectId)).thenReturn(Optional.empty());
         assertThrows(ResourceNotFoundException.class,
                 () -> service.getRequirements(projectId));
     }

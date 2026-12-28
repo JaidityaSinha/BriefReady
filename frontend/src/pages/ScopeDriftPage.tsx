@@ -12,6 +12,7 @@ import ProjectSelector from "../components/ui/ProjectSelector";
 import Skeleton from "../components/ui/Skeleton";
 import { useSearchParams } from "react-router-dom";
 import type { ProjectSummary, ScopeChangeResponse } from "../types/api";
+import { useRefetchOnFocus } from "../hooks/useRefetchOnFocus";
 import { apiDateTimeValue, formatIstDateTime } from "../utils/dateTime";
 import {
     closeReviewAudio,
@@ -24,6 +25,7 @@ import "./ScopeDriftPage.css";
 const EMPTY_CHANGES: ScopeChangeResponse[] = [];
 
 function ScopeDriftPage() {
+    const refreshVersion = useRefetchOnFocus();
     const [searchParams, setSearchParams] = useSearchParams();
     const projectId = searchParams.get("projectId") ?? "";
     const [projects, setProjects] = useState<ProjectSummary[]>([]);
@@ -69,7 +71,7 @@ function ScopeDriftPage() {
         return () => {
             active = false;
         };
-    }, [setSearchParams]);
+    }, [refreshVersion, setSearchParams]);
 
     useEffect(() => {
         if (!notice && !error) return;
@@ -82,6 +84,8 @@ function ScopeDriftPage() {
 
     useEffect(() => {
         if (!projectId) {
+            setChanges(EMPTY_CHANGES);
+            setChangesLoading(false);
             return;
         }
         let active = true;
@@ -98,7 +102,7 @@ function ScopeDriftPage() {
         return () => {
             active = false;
         };
-    }, [projectId]);
+    }, [projectId, refreshVersion]);
 
     const selectedProject = useMemo(
         () => projects.find((project) => project.id === projectId),

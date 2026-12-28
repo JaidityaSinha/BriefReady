@@ -118,6 +118,7 @@ class ProjectMutationServiceTest {
                 UpdateRequirementRequest.builder()
                         .title("Revised")
                         .description("New wording.")
+                        .expectedVersionNumber(0)
                         .build());
 
         assertEquals(ApprovalStatus.PENDING, result.getApprovalStatus());
@@ -191,8 +192,9 @@ class ProjectMutationServiceTest {
         assertEquals(EvidenceLifecycleStatus.ACTIVE,
                 proposedEvidence.getLifecycleStatus());
         verify(changes, times(1)).save(change);
-        verify(versioning, times(1)).createNextMajorVersion(
-                project, "Requirement approved: Revised");
+        verify(versioning, times(1)).createNextMinorVersion(
+                project, "Scope change approved: Revised");
+        verify(versioning, never()).createNextMajorVersion(any(), anyString());
     }
 
     @Test
@@ -227,6 +229,7 @@ class ProjectMutationServiceTest {
                 projectId, clarificationId,
                 ClarificationAnswerRequest.builder()
                         .answer("Use the client's existing provider.")
+                        .expectedVersionNumber(0)
                         .build());
 
         assertEquals(ClarificationStatus.ANSWERED, answered.getStatus());

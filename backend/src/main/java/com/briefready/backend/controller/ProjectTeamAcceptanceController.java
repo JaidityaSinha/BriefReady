@@ -9,6 +9,9 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.*;
 
+import java.util.List;
+import java.util.UUID;
+
 @RestController
 @RequestMapping("/api/v1/team")
 public class ProjectTeamAcceptanceController {
@@ -20,6 +23,26 @@ public class ProjectTeamAcceptanceController {
             @AuthenticationPrincipal AuthenticatedUser user) {
         ProjectTeamService.AcceptResult result = team.acceptInvitation(request.token(), user);
         return ResponseEntity.status(result.accepted() ? HttpStatus.OK : HttpStatus.GONE).body(result);
+    }
+
+    @GetMapping("/invitations/received")
+    public List<ProjectTeamService.ReceivedInvitationView> receivedInvitations(
+            @AuthenticationPrincipal AuthenticatedUser user) {
+        return team.receivedInvitations(user);
+    }
+
+    @PostMapping("/invitations/{invitationId}/accept")
+    public ResponseEntity<ProjectTeamService.InvitationActionResult> acceptReceivedInvitation(
+            @PathVariable UUID invitationId, @AuthenticationPrincipal AuthenticatedUser user) {
+        ProjectTeamService.InvitationActionResult result = team.acceptInvitationForRecipient(invitationId, user);
+        return ResponseEntity.status(result.successful() ? HttpStatus.OK : HttpStatus.GONE).body(result);
+    }
+
+    @PostMapping("/invitations/{invitationId}/reject")
+    public ResponseEntity<ProjectTeamService.InvitationActionResult> rejectInvitation(
+            @PathVariable UUID invitationId, @AuthenticationPrincipal AuthenticatedUser user) {
+        ProjectTeamService.InvitationActionResult result = team.rejectInvitation(invitationId, user);
+        return ResponseEntity.status(result.successful() ? HttpStatus.OK : HttpStatus.GONE).body(result);
     }
 
     @PostMapping("/ownership-transfers/accept")

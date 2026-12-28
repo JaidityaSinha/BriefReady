@@ -68,7 +68,7 @@ public class ScopeChangePersistenceService {
             List<ScopeDriftChangeDTO> aiChanges,
             Map<UUID, Requirement> approvedRequirements) {
 
-        Project project = projectRepository.findById(projectId)
+        Project project = projectRepository.findByIdAndDeletedAtIsNull(projectId)
                 .orElseThrow(() -> new ResourceNotFoundException(
                         "Project " + projectId + " was not found"
                 ));
@@ -335,13 +335,6 @@ public class ScopeChangePersistenceService {
             addChangeRequirementRelation(change, resultingRequirement);
         }
 
-        briefVersioningService.createNextMinorVersion(
-                change.getProject(),
-                "Scope change incorporated: " + change.getTitle()
-        );
-        adversarialStalenessService.markProjectStale(projectId,
-                "A scope change was approved.");
-
         return toResponse(change);
     }
 
@@ -433,11 +426,6 @@ public class ScopeChangePersistenceService {
 
         scopeChangeRepository.save(change);
 
-        briefVersioningService.createNextMinorVersion(
-                change.getProject(),
-                "Scope change rejected: " + change.getTitle()
-        );
-
         return toResponse(change);
     }
 
@@ -493,12 +481,11 @@ public class ScopeChangePersistenceService {
 
         scopeChangeRepository.save(change);
 
-        briefVersioningService.createNextMinorVersion(
-                change.getProject(),
-                "Removal proposal " + decision.name().toLowerCase()
-                        + ": " + requirement.getTitle()
-        );
         if (decision == ScopeRemovalReviewStatus.APPROVED) {
+            briefVersioningService.createNextMinorVersion(
+                    change.getProject(),
+                    "Removal proposal approved: " + requirement.getTitle()
+            );
             adversarialStalenessService.markProjectStale(projectId,
                     "An approved requirement was removed through Scope Drift.");
         }

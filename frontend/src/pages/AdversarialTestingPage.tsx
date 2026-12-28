@@ -15,6 +15,8 @@ import {
 } from "../services/projectApi";
 import type { AdversarialRun, ProjectRole, ProjectSummary } from "../types/api";
 import { formatIstDateTime } from "../utils/dateTime";
+import { formatHumanLabel } from "../utils/humanLabels";
+import { useRefetchOnFocus } from "../hooks/useRefetchOnFocus";
 import {
     closeReviewAudio,
     playApprovalChime,
@@ -23,6 +25,7 @@ import {
 } from "../utils/reviewFeedback";
 
 function AdversarialTestingPage() {
+    const refreshVersion = useRefetchOnFocus();
     const [params, setParams] = useSearchParams();
     const projectId = params.get("projectId") ?? "";
     const { user } = useAuth();
@@ -39,9 +42,9 @@ function AdversarialTestingPage() {
         decision: "ACCEPTED" | "REJECTED";
     } | null>(null);
     const [startingRun, setStartingRun] = useState(false);
-    const [resolutionDrafts, setResolutionDrafts] = useState<Record<string, Record<string, string>>>({});
     const [responseDrafts, setResponseDrafts] = useState<Record<string, string>>({});
     const [staleToast, setStaleToast] = useState("");
+    const actionBusy = useRef(false);
     const watchedRunIds = useRef(new Set<string>());
     const notifiedRunIds = useRef(new Set<string>());
     const toastTimeout = useRef<number | null>(null);
@@ -49,8 +52,9 @@ function AdversarialTestingPage() {
     const active = runs.find((run) => run.id === runId) ?? runs[0];
     const projectsLoading = !projectsLoaded;
     const runsLoading = Boolean(projectId && loadedRunsProjectId !== projectId);
-    const draftKey = `${projectId}:${active?.id ?? ""}`;
-    const resolutions = resolutionDrafts[draftKey] ?? {};
+    const resolutions = Object.fromEntries((active?.findings ?? [])
+        .filter((finding) => finding.reviewStatus === "ACCEPTED")
+        .map((finding) => [finding.id, responseDrafts[finding.id] ?? ""]));
     const busy = runs.some((run) => run.status === "PENDING" || run.status === "RUNNING");
     const canResolve = role === "OWNER" || role === "PROJECT_MANAGER";
     const showToast = useCallback((message: string, tone: "success" | "neutral" = "success") => {
@@ -95,10 +99,16 @@ function AdversarialTestingPage() {
             if (live) setProjectsLoaded(true);
         });
         return () => { live = false; };
-    }, [setParams]);
+    }, [refreshVersion, setParams]);
 
     useEffect(() => {
-        if (!projectId) return;
+        if (!projectId) {
+            setRuns([]);
+            setRunId("");
+            setRole(null);
+            setLoadedRunsProjectId(null);
+            return;
+        }
         let live = true;
         let initialLoad = true;
         const load = async () => {
@@ -135,18 +145,30 @@ function AdversarialTestingPage() {
         void load();
         const interval = window.setInterval(() => void load(), 3500);
         return () => { live = false; window.clearInterval(interval); };
-    }, [projectId, user?.id, updateRuns]);
+    }, [projectId, refreshVersion, user?.id, updateRuns]);
 
     const action = async (fn: () => Promise<unknown>, message: string): Promise<boolean> => {
+        if (actionBusy.current) return false;
+        actionBusy.current = true;
+        setError("");
         try {
-            setError("");
-            await fn();
+            try {
+                await fn();
+            } catch (reason: unknown) {
+                setError(getApiErrorMessage(reason));
+                return false;
+            }
             showToast(message);
-            if (projectId) updateRuns(await getAdversarialRuns(projectId));
+            if (projectId) {
+                try {
+                    updateRuns(await getAdversarialRuns(projectId));
+                } catch {
+                    setError("The action succeeded, but the latest analysis state could not be refreshed.");
+                }
+            }
             return true;
-        } catch (reason: unknown) {
-            setError(getApiErrorMessage(reason));
-            return false;
+        } finally {
+            actionBusy.current = false;
         }
     };
     const runAnalysis = async () => {
@@ -213,7 +235,7 @@ function AdversarialTestingPage() {
             </button>
             <Link className="secondary-button" to={`/adversarial-graph?projectId=${projectId}`}>Open Adversarial Graph</Link>
             {active && <select aria-label="Analysis run" value={active.id} onChange={(event) => setRunId(event.target.value)}>
-                {runs.map((run) => <option key={run.id} value={run.id}>{formatIstDateTime(run.createdAt)} · {run.status}</option>)}
+                {runs.map((run) => <option key={run.id} value={run.id}>{formatIstDateTime(run.createdAt)} · {formatHumanLabel(run.status)}</option>)}
             </select>}
         </div>
         {projectsLoading || (Boolean(projectId) && runsLoading) ? (
@@ -231,7 +253,7 @@ function AdversarialTestingPage() {
             </section>
         ) : active ? <>
             <section className="run-summary">
-                <div><span>Run status</span><strong>{active.status}</strong></div>
+                <div><span>Run status</span><strong>{formatHumanLabel(active.status)}</strong></div>
                 <div><span>Context hash</span><code>{active.contentHash.slice(0, 16)}…</code></div>
                 <div><span>Analyst outcomes</span><strong>{active.analysts.filter((analyst) => analyst.status === "COMPLETED").length} completed · {active.analysts.filter((analyst) => analyst.status === "FAILED").length} failed</strong></div>
                 {active.stale && <div className="stale-badge"><AlertTriangle size={15}/> Analysis may be outdated{active.staleReason ? ` · ${active.staleReason}` : ""}</div>}
@@ -245,7 +267,7 @@ function AdversarialTestingPage() {
                         ? findingCount === 0 ? "Completed successfully · 0 findings" : `Completed successfully · ${findingCount} findings`
                         : analyst.status;
                     return <article className="analyst-card" key={analyst.analyst}>
-                        <div><strong>{analyst.analyst.replaceAll("_", " ")}</strong><span>{outcome}</span></div>
+                        <div><strong>{formatHumanLabel(analyst.analyst)}</strong><span>{formatHumanLabel(outcome)}</span></div>
                         {analyst.failureMessage && <p>{analyst.failureMessage}</p>}
                         {analyst.status === "FAILED" && <button className="text-button"
                             onClick={() => void action(() => retryAdversarialAnalyst(projectId, active.id, analyst.analyst), "Analyst retry started.")}>
@@ -261,17 +283,17 @@ function AdversarialTestingPage() {
                         {decisionAnimation.decision === "ACCEPTED" ? <Check size={17}/> : <X size={17}/>}
                     </span>}
                     <div className="finding-card__top">
-                        <span className={`severity-pill severity-pill--${finding.severity.toLowerCase()}`}>{finding.severity} severity</span>
-                        <span>{finding.analysts.join(", ") || finding.analyst.replaceAll("_", " ")}</span>
-                        <span className={`finding-review-status finding-review-status--${finding.reviewStatus.toLowerCase()}`}>{finding.reviewStatus}</span>
+                        <span className={`severity-pill severity-pill--${finding.severity.toLowerCase()}`}>{formatHumanLabel(finding.severity)} severity</span>
+                        <span>{finding.analysts.map(formatHumanLabel).join(", ") || formatHumanLabel(finding.analyst)}</span>
+                        <span className={`finding-review-status finding-review-status--${finding.reviewStatus.toLowerCase()}`}>{formatHumanLabel(finding.reviewStatus)}</span>
                     </div>
                     <h3>{finding.title}</h3><p>{finding.failureScenario}</p>
-                    <div className="finding-meta"><span>Likelihood: {finding.likelihood}</span><span>Confidence: {finding.confidence}</span><span>Priority: {finding.priority}</span></div>
+                    <div className="finding-meta"><span>Likelihood: {formatHumanLabel(finding.likelihood)}</span><span>Confidence: {finding.confidence}</span><span>Priority: {formatHumanLabel(finding.priority)}</span></div>
                     {finding.suggestedMitigation && <p><strong>Suggested mitigation:</strong> {finding.suggestedMitigation}</p>}
                     {finding.reviewStatus !== "PENDING" && <section className={`finding-review-outcome finding-review-outcome--${finding.reviewStatus.toLowerCase()}`}>
                         <div className="finding-review-outcome__badges">
                             <span>ADVERSARIAL FINDING</span>
-                            <strong>{finding.reviewStatus}</strong>
+                            <strong>{formatHumanLabel(finding.reviewStatus)}</strong>
                         </div>
                         <p>{finding.reviewStatus === "ACCEPTED"
                             ? "Accepted for tracking; this decision does not change the Project Brief."
@@ -293,17 +315,11 @@ function AdversarialTestingPage() {
                             <button className="secondary-button" onClick={() => void reviewFinding(finding.id, "REJECTED")}><X size={15}/> Reject</button>
                         </div>
                     </>}
-                    {finding.reviewStatus === "ACCEPTED" && canResolve && <div className="finding-actions">
-                        <input aria-label={`Human approved resolution for ${finding.title}`} value={resolutions[finding.id] ?? ""}
-                            onChange={(event) => setResolutionDrafts((current) => ({ ...current, [draftKey]: { ...resolutions, [finding.id]: event.target.value } }))}
-                            placeholder="Human-approved resolution"/>
-                        <span className="muted">Only saving a resolution creates a brief patch.</span>
-                    </div>}
                     {["ACCEPTED", "REJECTED", "ADDRESSED"].includes(finding.reviewStatus) && role && <>
-                        <label className="finding-review-response">Add a human response to this review — previous responses are preserved
+                        <label className="finding-review-response">Review response or resolution — previous responses are preserved
                             <textarea value={responseDrafts[finding.id] ?? ""}
                                 onChange={(event) => setResponseDrafts((current) => ({ ...current, [finding.id]: event.target.value }))}
-                                maxLength={10000} rows={2} placeholder="Add context or a follow-up response…" />
+                                maxLength={10000} rows={2} placeholder="Add context, a follow-up response, or a proposed resolution…" />
                         </label>
                         <div className="finding-actions">
                             <button className="secondary-button" disabled={!responseDrafts[finding.id]?.trim()}
@@ -315,18 +331,34 @@ function AdversarialTestingPage() {
                                 ).then((succeeded) => {
                                     if (succeeded) setResponseDrafts((current) => ({ ...current, [finding.id]: "" }));
                                 })}>Add response</button>
+                            {finding.reviewStatus === "ACCEPTED" && canResolve
+                                && <span className="muted">Save an approved resolution below to create a brief patch.</span>}
                         </div>
                     </>}
                     {finding.resolution && <p className="resolution-note"><CircleAlert size={15}/> Human resolution: {finding.resolution}
                         {finding.resolutionBriefVersionId && ` · brief version ${finding.resolutionBriefVersionId}`}</p>}
                 </article>)}
                 {Object.values(resolutions).some((item) => item.trim()) && canResolve && <div className="finding-actions">
-                    <button className="primary-button" onClick={() => void action(
+                    <button className="primary-button" onClick={() => {
+                        const resolutionAudio = prepareReviewAudio();
+                        void action(
                         () => resolveAdversarialFindings(projectId, active.id, Object.entries(resolutions)
                             .filter(([, resolution]) => resolution.trim())
                             .map(([findingId, resolution]) => ({ findingId, resolution: resolution.trim() }))),
                         "Human-approved resolutions saved in one new brief version.",
-                    )}><ShieldCheck size={16}/> Save {Object.values(resolutions).filter((item) => item.trim()).length} resolution(s) as one patch</button>
+                    ).then((succeeded) => {
+                        if (!succeeded) {
+                            closeReviewAudio(resolutionAudio);
+                            return;
+                        }
+                        if (resolutionAudio) playApprovalChime(resolutionAudio);
+                        setResponseDrafts((current) => {
+                            const next = { ...current };
+                            Object.keys(resolutions).forEach((findingId) => delete next[findingId]);
+                            return next;
+                        });
+                    });
+                    }}><ShieldCheck size={16}/> Save {Object.values(resolutions).filter((item) => item.trim()).length} resolution(s) as one patch</button>
                 </div>}
                 {active.findings.length === 0 && <p className="muted">{active.status === "COMPLETED"
                     ? "Analysis completed successfully. No findings were returned."

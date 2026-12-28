@@ -108,24 +108,78 @@ function AppLayout() {
     }, [theme]);
 
     useEffect(() => {
-        getProjects().then((items) => {
-            setProjects(items);
-            if (!projectParam && items[0]) setParams({ projectId: items[0].id }, { replace: true });
-        }).catch(() => undefined);
+        let active = true;
+        let requestId = 0;
+        const refreshProjects = () => {
+            const currentRequestId = ++requestId;
+            getProjects().then((items) => {
+                if (!active || currentRequestId !== requestId) return;
+                setProjects(items);
+                const selectedProjectExists = items.some((item) => item.id === projectParam);
+                if (projectParam && !selectedProjectExists) {
+                    setParams((current) => {
+                        const next = new URLSearchParams(current);
+                        if (items[0]) next.set("projectId", items[0].id);
+                        else next.delete("projectId");
+                        return next;
+                    }, { replace: true });
+                } else if (!projectParam && items[0]) {
+                    setParams((current) => {
+                        const next = new URLSearchParams(current);
+                        next.set("projectId", items[0].id);
+                        return next;
+                    }, { replace: true });
+                }
+            }).catch(() => undefined);
+        };
+        const refreshWhenVisible = () => {
+            if (document.visibilityState === "visible") refreshProjects();
+        };
+        refreshProjects();
+        window.addEventListener("focus", refreshProjects);
+        window.addEventListener("briefready:projects-changed", refreshProjects);
+        document.addEventListener("visibilitychange", refreshWhenVisible);
+        return () => {
+            active = false;
+            window.removeEventListener("focus", refreshProjects);
+            window.removeEventListener("briefready:projects-changed", refreshProjects);
+            document.removeEventListener("visibilitychange", refreshWhenVisible);
+        };
     }, [projectParam, setParams]);
 
     useEffect(() => {
-        if (!projectId) return;
+        if (!projectId) {
+            setTeamSnapshot(null);
+            return;
+        }
         let active = true;
-        getTeamMembers(projectId)
-            .then((items) => {
-                if (active) setTeamSnapshot({ projectId, members: items });
-            })
-            .catch(() => {
-                if (active) setTeamSnapshot({ projectId, members: [] });
-            });
+        let requestId = 0;
+        const refreshMembers = () => {
+            const currentRequestId = ++requestId;
+            getTeamMembers(projectId)
+                .then((items) => {
+                    if (active && currentRequestId === requestId) {
+                        setTeamSnapshot({ projectId, members: items });
+                    }
+                })
+                .catch(() => {
+                    if (active && currentRequestId === requestId) {
+                        setTeamSnapshot({ projectId, members: [] });
+                    }
+                });
+        };
+        const refreshWhenVisible = () => {
+            if (document.visibilityState === "visible") refreshMembers();
+        };
+        refreshMembers();
+        window.addEventListener("focus", refreshMembers);
+        window.addEventListener("briefready:projects-changed", refreshMembers);
+        document.addEventListener("visibilitychange", refreshWhenVisible);
         return () => {
             active = false;
+            window.removeEventListener("focus", refreshMembers);
+            window.removeEventListener("briefready:projects-changed", refreshMembers);
+            document.removeEventListener("visibilitychange", refreshWhenVisible);
         };
     }, [projectId]);
 

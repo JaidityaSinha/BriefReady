@@ -78,6 +78,7 @@ public class ProjectMutationService {
             UpdateRequirementRequest request) {
 
         requireProjectForUpdate(projectId);
+        requireCurrentVersion(projectId, request.getExpectedVersionNumber());
 
         Requirement requirement = requireRequirement(
                 projectId, requirementId
@@ -244,6 +245,7 @@ public class ProjectMutationService {
             ClarificationAnswerRequest request) {
 
         requireProjectForUpdate(projectId);
+        requireCurrentVersion(projectId, request.getExpectedVersionNumber());
 
         Clarification clarification =
                 requireClarification(projectId, clarificationId);
@@ -392,6 +394,13 @@ public class ProjectMutationService {
         );
 
         if (requirement.getApprovalStatus() != approvalStatus) {
+            List<ScopeChange> acceptedScopeChanges = approvalStatus == ApprovalStatus.APPROVED
+                    ? scopeChangeRepository.findByResultingRequirementIdAndRequirementReviewStatusIn(
+                            requirement.getId(), List.of(ApprovalStatus.PENDING, ApprovalStatus.REJECTED))
+                            .stream()
+                            .filter(change -> change.getReviewStatus() == ScopeChangeReviewStatus.ACCEPTED)
+                            .toList()
+                    : List.of();
 
             preserveApprovedContent(requirement);
 
@@ -410,12 +419,19 @@ public class ProjectMutationService {
 
             requirementRepository.save(requirement);
 
-            briefVersioningService.createNextMajorVersion(
-                    requirement.getProject(),
-                    "Requirement "
-                            + approvalStatus.name().toLowerCase()
-                            + ": " + requirement.getTitle()
-            );
+            if (approvalStatus == ApprovalStatus.APPROVED) {
+                if (!acceptedScopeChanges.isEmpty()) {
+                    briefVersioningService.createNextMinorVersion(
+                            requirement.getProject(),
+                            "Scope change approved: " + requirement.getTitle());
+                    adversarialStalenessService.markProjectStale(projectId,
+                            "An approved scope change modified the brief.");
+                } else {
+                    briefVersioningService.createNextMajorVersion(
+                            requirement.getProject(),
+                            "Requirement approved: " + requirement.getTitle());
+                }
+            }
         }
 
         return toRequirementResponse(requirement, projectId);
@@ -526,6 +542,14 @@ public class ProjectMutationService {
 
         return projectRepository.findByIdForUpdate(projectId)
                 .orElseThrow(() -> projectNotFound(projectId));
+    }
+
+    private void requireCurrentVersion(UUID projectId, Integer expectedVersionNumber) {
+        if (expectedVersionNumber == null
+                || expectedVersionNumber != briefVersioningService.latestVersionNumber(projectId)) {
+            throw new ResourceConflictException(
+                    "This project changed since it was opened. Refresh the brief and retry your edit.");
+        }
     }
 
     private Requirement requireRequirement(

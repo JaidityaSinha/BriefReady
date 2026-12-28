@@ -29,7 +29,7 @@ class AdversarialContextSnapshotServiceTest {
                 .sourceText("pay by card").active(true).build();
         ProjectRepository projects = mock(ProjectRepository.class);
         RequirementRepository requirements = mock(RequirementRepository.class);
-        when(projects.findById(projectId)).thenReturn(Optional.of(project));
+        when(projects.findByIdAndDeletedAtIsNull(projectId)).thenReturn(Optional.of(project));
         when(requirements.findByProjectId(projectId)).thenReturn(List.of(requirement));
         var service = new AdversarialContextSnapshotService(projects, requirements,
                 mock(EvidenceRepository.class), mock(ClarificationRepository.class),

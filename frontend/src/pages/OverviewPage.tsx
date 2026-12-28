@@ -21,6 +21,7 @@ import {
 } from "../services/projectApi";
 import type { ProjectDashboardItem } from "../types/api";
 import { formatIstDate } from "../utils/dateTime";
+import { useRefetchOnFocus } from "../hooks/useRefetchOnFocus";
 import "./OverviewPage.css";
 
 const EMPTY_PROJECTS: ProjectDashboardItem[] = [];
@@ -55,6 +56,7 @@ const modules = [
 ];
 
 function OverviewPage() {
+    const refreshVersion = useRefetchOnFocus();
     const [projects, setProjects] =
         useState<ProjectDashboardItem[]>(EMPTY_PROJECTS);
     const [loading, setLoading] = useState(true);
@@ -78,7 +80,7 @@ function OverviewPage() {
         return () => {
             active = false;
         };
-    }, []);
+    }, [refreshVersion]);
 
     const totals = useMemo(() => projects.reduce(
         (sum, project) => ({

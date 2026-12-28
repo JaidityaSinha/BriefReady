@@ -47,7 +47,7 @@ public class ScopeDriftService {
     public ScopeDriftAnalysisResponseDTO analyze(
             UUID projectId, String newClientRequest) {
 
-        Project project = projectRepository.findById(projectId)
+        Project project = projectRepository.findByIdAndDeletedAtIsNull(projectId)
                 .orElseThrow(() -> new ResourceNotFoundException(
                         "Project " + projectId + " was not found"));
         List<Requirement> approvedRequirements = requirementRepository

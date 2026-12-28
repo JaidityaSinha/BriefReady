@@ -21,6 +21,8 @@ import Skeleton from "../components/ui/Skeleton";
 import { getAdversarialGraph, getAdversarialRuns, getApiErrorMessage, getProjects } from "../services/projectApi";
 import type { AdversarialGraph, AdversarialGraphNode, AdversarialRun, ProjectSummary } from "../types/api";
 import { formatIstDateTime } from "../utils/dateTime";
+import { formatHumanLabel, formatRelationshipLabel } from "../utils/humanLabels";
+import { useRefetchOnFocus } from "../hooks/useRefetchOnFocus";
 import "@xyflow/react/dist/style.css";
 import "./AdversarialGraphPage.css";
 
@@ -46,10 +48,10 @@ function AdversarialNode({ data }: NodeProps<FlowNode>) {
         <Handle type="target" position={Position.Right} id="target-right" />
         <Handle type="target" position={Position.Bottom} id="target-bottom" />
         <Handle type="target" position={Position.Left} id="target-left" />
-        <div className="adversarial-node__heading"><span>{data.nodeType.replaceAll("_", " ")}</span>
-            {(status || severity) && <strong className="adversarial-node__badge">{status || severity}</strong>}
+        <div className="adversarial-node__heading"><span>{formatHumanLabel(data.nodeType)}</span>
+            {(status || severity) && <strong className="adversarial-node__badge">{formatHumanLabel(status || severity)}</strong>}
         </div>
-        <strong className="adversarial-node__label">{data.label}</strong>
+        <strong className="adversarial-node__label">{formatHumanLabel(data.label)}</strong>
         {excerpt && <span className="adversarial-node__excerpt">{excerpt}</span>}
         <Handle type="source" position={Position.Top} id="source-top" />
         <Handle type="source" position={Position.Right} id="source-right" />
@@ -130,7 +132,7 @@ function makeLayoutNodes(graph: AdversarialGraph): FlowNode[] {
         id: node.id,
         type: "graphNode",
         position: positions.get(node.id) ?? { x: 0, y: 0 },
-        data: { ...node.data, label: node.type === "RUN" ? "Original source" : node.label, nodeType: node.type },
+        data: { ...node.data, label: node.type === "RUN" ? "Original source" : formatHumanLabel(node.label), nodeType: node.type },
         draggable: true,
         sourcePosition: Position.Bottom,
         targetPosition: Position.Top,
@@ -165,7 +167,7 @@ function makeFlowEdges(
             sourceHandle: handles.source,
             targetHandle: handles.target,
             type: "straight",
-            label: edge.relationshipType.toLowerCase().replaceAll("_", " "),
+            label: formatRelationshipLabel(edge.relationshipType),
             labelShowBg: true,
             labelBgStyle: { fill: "var(--color-surface)", fillOpacity: 0.98, stroke: "var(--color-border)", strokeWidth: 1 },
             labelBgPadding: [7, 4] as [number, number],
@@ -182,6 +184,7 @@ function makeFlowEdges(
 }
 
 function AdversarialGraphPage() {
+    const refreshVersion = useRefetchOnFocus();
     const [params, setParams] = useSearchParams();
     const projectId = params.get("projectId") ?? "";
     const [projects, setProjects] = useState<ProjectSummary[]>([]);
@@ -226,10 +229,17 @@ function AdversarialGraphPage() {
             if (alive) setProjectsLoaded(true);
         });
         return () => { alive = false; };
-    }, [setParams]);
+    }, [refreshVersion, setParams]);
 
     useEffect(() => {
-        if (!projectId) return;
+        if (!projectId) {
+            setRuns([]);
+            setRunId("");
+            setGraph(null);
+            setLoadedRunsProjectId(null);
+            setLoadedGraphKey("");
+            return;
+        }
         let alive = true;
         let initialLoad = true;
         const load = async () => {
@@ -252,7 +262,7 @@ function AdversarialGraphPage() {
         void load();
         const interval = window.setInterval(() => { void load(); }, 3500);
         return () => { alive = false; window.clearInterval(interval); };
-    }, [projectId, requestedRunId]);
+    }, [projectId, refreshVersion, requestedRunId]);
 
     useEffect(() => {
         if (!projectId || !runId) return;
@@ -274,7 +284,7 @@ function AdversarialGraphPage() {
         void load();
         const interval = window.setInterval(() => { void load(); }, 5000);
         return () => { alive = false; window.clearInterval(interval); };
-    }, [projectId, runId]);
+    }, [projectId, refreshVersion, runId]);
 
     const visibleGraph = useMemo<AdversarialGraph>(() => {
         if (!graph || graph.runId !== runId) return { projectId, runId, nodes: [], edges: [] };
@@ -384,12 +394,12 @@ function AdversarialGraphPage() {
         </section> : !projectId || runs.length === 0 ? <section className="adversarial-graph-empty"><ShieldAlert size={26}/><h2>No adversarial runs yet</h2><p>Start an analysis from the Adversarial Testing workspace to populate this graph.</p></section> : <>
             <section className="adversarial-graph-toolbar" aria-label="Graph filters">
                 <label>Run<select value={runId} onChange={(event) => { setRunId(event.target.value); setSelectedId(null); setSelectedEdgeId(null); }}>
-                    {runs.map((item) => <option key={item.id} value={item.id}>{formatIstDateTime(item.createdAt)} · {item.status}</option>)}
+                    {runs.map((item) => <option key={item.id} value={item.id}>{formatIstDateTime(item.createdAt)} · {formatHumanLabel(item.status)}</option>)}
                 </select></label>
-                <label>Analyst<select value={analyst} onChange={(event) => setAnalyst(event.target.value)}><option value="ALL">All analysts</option>{["EDGE_CASE", "SECURITY", "FAILURE", "FEASIBILITY"].map((item) => <option key={item}>{item}</option>)}</select></label>
-                <label>Severity<select value={severity} onChange={(event) => setSeverity(event.target.value)}><option value="ALL">All severity levels</option>{["HIGH", "MEDIUM", "LOW"].map((item) => <option key={item}>{item}</option>)}</select></label>
-                <label>Review status<select value={review} onChange={(event) => setReview(event.target.value)}><option value="ALL">All review states</option>{["PENDING", "ACCEPTED", "REJECTED", "ADDRESSED"].map((item) => <option key={item}>{item}</option>)}</select></label>
-                <span className={`adversarial-run-state adversarial-run-state--${activeRun?.status.toLowerCase()}`}>{activeRun?.status.replaceAll("_", " ")}</span>
+                <label>Analyst<select value={analyst} onChange={(event) => setAnalyst(event.target.value)}><option value="ALL">All analysts</option>{["EDGE_CASE", "SECURITY", "FAILURE", "FEASIBILITY"].map((item) => <option key={item} value={item}>{formatHumanLabel(item)}</option>)}</select></label>
+                <label>Severity<select value={severity} onChange={(event) => setSeverity(event.target.value)}><option value="ALL">All severity levels</option>{["HIGH", "MEDIUM", "LOW"].map((item) => <option key={item} value={item}>{formatHumanLabel(item)}</option>)}</select></label>
+                <label>Review status<select value={review} onChange={(event) => setReview(event.target.value)}><option value="ALL">All review states</option>{["PENDING", "ACCEPTED", "REJECTED", "ADDRESSED"].map((item) => <option key={item} value={item}>{formatHumanLabel(item)}</option>)}</select></label>
+                <span className={`adversarial-run-state adversarial-run-state--${activeRun?.status.toLowerCase()}`}>{activeRun && formatHumanLabel(activeRun.status)}</span>
             </section>
             {graphLoading ? <section className="adversarial-graph-workspace adversarial-graph-workspace--loading" role="status" aria-label="Loading adversarial graph">
                 <div className="adversarial-graph-canvas"><div className="adversarial-graph-loading__canvas">
@@ -421,9 +431,9 @@ function AdversarialGraphPage() {
                 </div>
                 <aside className="adversarial-graph-inspector" aria-label="Adversarial graph inspector">
                     {selectedEdge ? <>
-                        <div className="adversarial-inspector-heading"><span>Relationship</span><h2>{selectedEdge.relationshipType.replaceAll("_", " ")}</h2></div>
-                        <InspectorField label="From" value={visibleGraph.nodes.find((node) => node.id === selectedEdge.source)?.label ?? selectedEdge.source}/>
-                        <InspectorField label="To" value={visibleGraph.nodes.find((node) => node.id === selectedEdge.target)?.label ?? selectedEdge.target}/>
+                        <div className="adversarial-inspector-heading"><span>Relationship</span><h2>{formatRelationshipLabel(selectedEdge.relationshipType)}</h2></div>
+                        <InspectorField label="From" value={formatHumanLabel(visibleGraph.nodes.find((node) => node.id === selectedEdge.source)?.label ?? selectedEdge.source)}/>
+                        <InspectorField label="To" value={formatHumanLabel(visibleGraph.nodes.find((node) => node.id === selectedEdge.target)?.label ?? selectedEdge.target)}/>
                         <InspectorField label="Relationship details" value={selectedEdge.reason}/>
                         <div className="adversarial-inspector-actions">
                             <button onClick={() => { setSelectedEdgeId(null); setSelectedId(selectedEdge.source); }}>Inspect source</button>
@@ -431,12 +441,12 @@ function AdversarialGraphPage() {
                         </div>
                     </> : selectedNode ? <>
                         <div className="adversarial-inspector-heading">
-                            <span>{selectedNode.type.replaceAll("_", " ")}</span><h2>{selectedNode.label}</h2>
+                            <span>{formatHumanLabel(selectedNode.type)}</span><h2>{formatHumanLabel(selectedNode.label)}</h2>
                         </div>
                         {renderNodeDetails(selectedNode, projectId, graph)}
                         {connectedEdges.length > 0 && <section className="adversarial-inspector-links">
                             <h3>Graph relationships</h3><ul>{connectedEdges.map((edge) => <li key={edge.id}>
-                                <button onClick={() => { setSelectedId(null); setSelectedEdgeId(edge.id); }}>{edge.relationshipType.replaceAll("_", " ")}</button>
+                                <button onClick={() => { setSelectedId(null); setSelectedEdgeId(edge.id); }}>{formatRelationshipLabel(edge.relationshipType)}</button>
                                 {edge.reason && <span>{edge.reason}</span>}
                             </li>)}</ul>
                         </section>}
@@ -453,7 +463,7 @@ function renderNodeDetails(node: AdversarialGraphNode, projectId: string, source
         case "RUN": {
             const sourceVersion = sourceGraph?.nodes.find((item) =>
                 item.type === "BRIEF_VERSION" && value(item.data, "role") === "RUN_CONTEXT");
-            return <><InspectorField label="Run status" value={value(data, "status")}/>
+            return <><InspectorField label="Run status" value={formatHumanLabel(value(data, "status"))}/>
                 <InspectorField label="Created" value={displayTime(value(data, "createdAt"))}/>
                 <InspectorField label="Completed" value={displayTime(value(data, "completedAt"))}/>
                 <InspectorField label="Context hash" value={value(data, "contentHash")}/>
@@ -465,7 +475,7 @@ function renderNodeDetails(node: AdversarialGraphNode, projectId: string, source
                 </section>}</>;
         }
         case "ANALYST":
-            return <><InspectorField label="Execution status" value={value(data, "status")}/>
+            return <><InspectorField label="Execution status" value={formatHumanLabel(value(data, "status"))}/>
                 <InspectorField label="Findings" value={value(data, "findingCount")}/>
                 <InspectorField label="Attempts" value={value(data, "attempts")}/>
                 <InspectorField label="Completed" value={displayTime(value(data, "completedAt"))}/>
@@ -476,12 +486,12 @@ function renderNodeDetails(node: AdversarialGraphNode, projectId: string, source
                 .map((edge) => sourceGraph?.nodes.find((item) => item.id === edge.target))
                 .filter((item): item is AdversarialGraphNode => item?.type === "DECISION")
                 .sort((left, right) => value(left.data, "reviewedAt").localeCompare(value(right.data, "reviewedAt")));
-            return <><span className={`adversarial-review-state adversarial-review-state--${value(data, "reviewStatus").toLowerCase()}`}>{value(data, "reviewStatus")}</span>
-                <InspectorField label="Severity / priority" value={`${value(data, "severity")} / ${value(data, "priority")}`}/>
-                <InspectorField label="Likelihood / confidence" value={`${value(data, "likelihood")} / ${value(data, "confidence")}`}/>
+            return <><span className={`adversarial-review-state adversarial-review-state--${value(data, "reviewStatus").toLowerCase()}`}>{formatHumanLabel(value(data, "reviewStatus"))}</span>
+                <InspectorField label="Severity / priority" value={`${formatHumanLabel(value(data, "severity"))} / ${formatHumanLabel(value(data, "priority"))}`}/>
+                <InspectorField label="Likelihood / confidence" value={`${formatHumanLabel(value(data, "likelihood"))} / ${value(data, "confidence")}`}/>
                 <InspectorField label="AI reasoning" value={value(data, "reasoning")}/>
                 <InspectorField label="Risk basis" value={value(data, "riskBasis")}/>
-                <InspectorField label="Analysts" value={Array.isArray(data.analysts) ? data.analysts.join(", ") : ""}/>
+                <InspectorField label="Analysts" value={Array.isArray(data.analysts) ? data.analysts.map((analyst) => formatHumanLabel(String(analyst))).join(", ") : ""}/>
                 <InspectorField label="Current resolution" value={value(data, "resolution")}/>
                 <InspectorField label="Current resolution reviewer" value={value(data, "resolutionActorEmail")}/>
                 <InspectorField label="Current resolution time" value={displayTime(value(data, "resolutionAt"))}/>
@@ -494,7 +504,7 @@ function renderNodeDetails(node: AdversarialGraphNode, projectId: string, source
                         const patch = sourceGraph?.nodes.find((item) => item.id === patchEdge?.target);
                         const patchDetails = patch?.data.patchDetails;
                         return <article className="adversarial-decision-detail" key={decision.id}>
-                            <span className={`adversarial-review-state adversarial-review-state--${value(decision.data, "status").toLowerCase()}`}>{value(decision.data, "status")}</span>
+                            <span className={`adversarial-review-state adversarial-review-state--${value(decision.data, "status").toLowerCase()}`}>{formatHumanLabel(value(decision.data, "status"))}</span>
                             <InspectorField label="Explanation" value={value(decision.data, "explanation")}/>
                             <InspectorField label="Reviewer" value={`${value(decision.data, "reviewerName")}${value(decision.data, "reviewerEmail") ? ` · ${value(decision.data, "reviewerEmail")}` : ""}`}/>
                             <InspectorField label="Decision time" value={displayTime(value(decision.data, "reviewedAt"))}/>
@@ -510,7 +520,7 @@ function renderNodeDetails(node: AdversarialGraphNode, projectId: string, source
         case "MITIGATION":
             return <><InspectorField label="Source" value={value(data, "origin")}/><InspectorField label="Approval" value="Suggested mitigation; not a recorded implementation"/></>;
         case "DECISION":
-            return <><span className={`adversarial-review-state adversarial-review-state--${value(data, "status").toLowerCase()}`}>{value(data, "status")}</span>
+            return <><span className={`adversarial-review-state adversarial-review-state--${value(data, "status").toLowerCase()}`}>{formatHumanLabel(value(data, "status"))}</span>
                 <InspectorField label="Decision explanation / resolution" value={value(data, "explanation")}/>
                 <InspectorField label="Reviewer" value={`${value(data, "reviewerName")}${value(data, "reviewerEmail") ? ` · ${value(data, "reviewerEmail")}` : ""}`}/>
                 <InspectorField label="Decision time" value={displayTime(value(data, "reviewedAt"))}/></>;
@@ -520,7 +530,7 @@ function renderNodeDetails(node: AdversarialGraphNode, projectId: string, source
             return <><InspectorField label="Human-authored response" value={value(data, "text")}/>
                 <InspectorField label="Provided by" value={`${value(data, "authorName")}${value(data, "authorEmail") ? ` · ${value(data, "authorEmail")}` : ""}`}/>
                 <InspectorField label="Provided at" value={displayTime(value(data, "authoredAt"))}/>
-                <InspectorField label="Decision" value={value(data, "status")}/></>;
+                <InspectorField label="Decision" value={formatHumanLabel(value(data, "status"))}/></>;
         case "BRIEF_VERSION":
         case "BRIEF_PATCH": {
             const patchDetails = data.patchDetails;

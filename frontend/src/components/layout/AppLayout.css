@@ -1023,6 +1023,8 @@
 .stale-toast { justify-content:space-between; margin:12px 0; font-size:13px; }.stale-toast button { border:0; background:none; color:inherit; cursor:pointer; }
 .adversarial-toast-stack { position:fixed; z-index:1000; top:18px; right:18px; display:flex; align-items:flex-start; gap:9px; width:min(360px,calc(100vw - 32px)); padding:10px 13px; border:1px solid; border-radius:10px; background:var(--color-success-surface); color:var(--color-success-text); font-size:13px; line-height:1.5; box-shadow:0 8px 24px rgb(20 28 40 / 14%); animation:adversarial-toast-in 220ms cubic-bezier(.2,.75,.25,1) both; }
 .adversarial-toast-stack--neutral { border-color:color-mix(in srgb,#d99619 30%,transparent); background:color-mix(in srgb,#d99619 13%,var(--color-surface)); color:var(--color-text); }
+.adversarial-toast-stack--error { border-color:color-mix(in srgb,var(--color-danger-text) 30%,transparent); background:var(--color-danger-surface); color:var(--color-danger-text); }
+.adversarial-toast-stack button { margin-left:auto; padding:0; border:0; background:transparent; color:inherit; cursor:pointer; }
 @keyframes adversarial-toast-in { from { opacity:0; transform:translateX(18px) scale(.98); } to { opacity:1; transform:translateY(0) scale(1); } }
 .adversarial-spinner { animation:adversarial-spin 900ms linear infinite; }
 @keyframes adversarial-spin { to { transform:rotate(360deg); } }

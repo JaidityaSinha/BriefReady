@@ -42,6 +42,10 @@ public class BriefVersion {
     @Column(nullable = false)
     private Integer minorVersion;
 
+    @Builder.Default
+    @Column(nullable = false)
+    private Integer patchVersion = 0;
+
     @Column(nullable = false, columnDefinition = "TEXT")
     private String snapshot;
 

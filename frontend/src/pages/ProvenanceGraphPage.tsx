@@ -38,6 +38,7 @@ import type {
 } from "../types/api";
 import { getLastOpenedProjectId } from "../utils/projectSelection";
 import { useNodeDragPhysics } from "../hooks/useNodeDragPhysics";
+import { useRefetchOnFocus } from "../hooks/useRefetchOnFocus";
 import { apiDateTimeValue, formatIstDateTime, parseApiDate } from "../utils/dateTime";
 import "./ProvenanceGraphPage.css";
 
@@ -596,6 +597,7 @@ function describeVersion(
 }
 
 function ProvenanceGraphPage() {
+    const refreshVersion = useRefetchOnFocus();
     const [searchParams, setSearchParams] = useSearchParams();
     const projectId = searchParams.get("projectId") ?? "";
     const targetRequirementId = searchParams.get("requirementId");
@@ -652,10 +654,14 @@ function ProvenanceGraphPage() {
         return () => {
             active = false;
         };
-    }, [setSearchParams]);
+    }, [refreshVersion, setSearchParams]);
 
     useEffect(() => {
         if (!projectId) {
+            setLoadedProject(null);
+            setGraphError(null);
+            setSelectedNodeId(null);
+            setSelectedEdgeId(null);
             return;
         }
 
@@ -695,7 +701,7 @@ function ProvenanceGraphPage() {
         return () => {
             active = false;
         };
-    }, [projectId]);
+    }, [projectId, refreshVersion]);
 
     const activeProject = loadedProject?.projectId === projectId
         ? loadedProject

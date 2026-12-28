@@ -27,6 +27,9 @@ export function setAccessToken(token: string | null) {
 }
 
 api.interceptors.request.use((config) => {
+    if (config.method?.toLowerCase() === "get") {
+        config.headers["Cache-Control"] = "no-cache";
+    }
     const token = getAccessToken();
     if (token) {
         config.headers.Authorization = `Bearer ${token}`;

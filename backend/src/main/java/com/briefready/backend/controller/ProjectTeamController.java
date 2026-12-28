@@ -53,6 +53,12 @@ public class ProjectTeamController {
     public ResponseEntity<Void> revokeInvitation(@PathVariable UUID projectId, @PathVariable UUID invitationId,
             @AuthenticationPrincipal AuthenticatedUser user) { team.revokeInvitation(projectId, invitationId, user); return ResponseEntity.noContent().build(); }
 
+    @PostMapping("/invitations/{invitationId}/resend")
+    public ProjectTeamService.InvitationCreated resendInvitation(@PathVariable UUID projectId,
+            @PathVariable UUID invitationId, @AuthenticationPrincipal AuthenticatedUser user) {
+        return team.resendInvitation(projectId, invitationId, user);
+    }
+
     @PostMapping("/ownership-transfers")
     public ResponseEntity<ProjectTeamService.TransferCreated> transfer(@PathVariable UUID projectId,
             @Valid @RequestBody TransferRequest request, @AuthenticationPrincipal AuthenticatedUser user) {

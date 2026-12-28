@@ -48,7 +48,7 @@ public class ProjectMembershipService {
     @Transactional
     public int assignUnownedProjectsToOwner(String ownerEmail) {
         String normalizedEmail = ownerEmail.trim().toLowerCase(Locale.ROOT);
-        var projects = projectRepository.findAllByOrderByUpdatedAtDesc();
+        var projects = projectRepository.findByDeletedAtIsNullOrderByUpdatedAtDesc();
         if (projects.isEmpty()) {
             return 0;
         }

@@ -50,6 +50,17 @@ public class GlobalExceptionHandler {
                 ));
     }
 
+    @ExceptionHandler(InvitationDeliveryException.class)
+    public ResponseEntity<Map<String, String>> handleInvitationDeliveryError(
+            InvitationDeliveryException exception) {
+        return ResponseEntity
+                .status(HttpStatus.SERVICE_UNAVAILABLE)
+                .body(Map.of(
+                        "error", "INVITATION_EMAIL_UNAVAILABLE",
+                        "message", exception.getMessage()
+                ));
+    }
+
     @ExceptionHandler(InvalidCredentialsException.class)
     public ResponseEntity<Map<String, String>> handleInvalidCredentials(
             InvalidCredentialsException exception) {
@@ -64,11 +75,14 @@ public class GlobalExceptionHandler {
     @ExceptionHandler(AccessDeniedException.class)
     public ResponseEntity<Map<String, String>> handleAccessDenied(
             AccessDeniedException exception) {
+        String message = exception instanceof ProjectRoleAccessDeniedException
+                ? exception.getMessage()
+                : "This project role is not permitted to perform this action.";
         return ResponseEntity
                 .status(HttpStatus.FORBIDDEN)
                 .body(Map.of(
                         "error", "ACCESS_DENIED",
-                        "message", "This project role is not permitted to perform this action."
+                        "message", message
                 ));
     }
 

@@ -60,6 +60,7 @@ import {
     prepareReviewAudio,
 } from "../utils/reviewFeedback";
 import { shortProjectTitle } from "../utils/projectTitle";
+import { useRefetchOnFocus } from "../hooks/useRefetchOnFocus";
 import "./ProjectBriefPage.css";
 
 interface BriefData {
@@ -119,6 +120,7 @@ async function loadBriefData(projectId: string): Promise<BriefData> {
 }
 
 function ProjectBriefPage() {
+    const refreshVersion = useRefetchOnFocus();
     const [searchParams, setSearchParams] = useSearchParams();
     const projectId = searchParams.get("projectId") ?? "";
     const [projects, setProjects] = useState<ProjectSummary[]>(EMPTY_PROJECTS);
@@ -186,19 +188,26 @@ function ProjectBriefPage() {
         return () => {
             active = false;
         };
-    }, [setSearchParams]);
+    }, [refreshVersion, setSearchParams]);
 
     useEffect(() => {
         if (!projectId) {
+            setData(null);
+            setDataLoading(false);
             return;
         }
         let active = true;
+        setData((current) => current?.project.id === projectId ? current : null);
+        setDataLoading(true);
         loadBriefData(projectId)
             .then((result) => {
                 if (active) setData(result);
             })
             .catch((loadError: unknown) => {
-                if (active) setError(getApiErrorMessage(loadError));
+                if (active) {
+                    setData(null);
+                    setError(getApiErrorMessage(loadError));
+                }
             })
             .finally(() => {
                 if (active) setDataLoading(false);
@@ -206,7 +215,7 @@ function ProjectBriefPage() {
         return () => {
             active = false;
         };
-    }, [projectId]);
+    }, [projectId, refreshVersion]);
 
     const requirementOrder = useMemo(() => {
         if (requirementOrderState?.projectId === projectId) {
@@ -332,7 +341,7 @@ function ProjectBriefPage() {
             );
             setProjects(remainingProjects);
             setData(null);
-            setNotice("Project and its analysis were deleted.");
+            setNotice("Project and its analysis were removed from active projects.");
 
             if (remainingProjects[0]) {
                 setDataLoading(true);
@@ -396,6 +405,7 @@ function ProjectBriefPage() {
                 editingId,
                 editTitle.trim(),
                 editDescription.trim(),
+                data?.versions[0]?.versionNumber ?? 0,
             );
             setEditingId(null);
             setNotice("Requirement updated and returned to pending review.");
@@ -537,7 +547,12 @@ function ProjectBriefPage() {
         setSavingId(clarification.id);
         setError(null);
         try {
-            await answerClarification(projectId, clarification.id, answer.trim());
+            await answerClarification(
+                projectId,
+                clarification.id,
+                answer.trim(),
+                data?.versions[0]?.versionNumber ?? 0,
+            );
             setNotice("Clarification answer saved.");
             await refreshProject();
         } catch (answerError: unknown) {
@@ -1343,7 +1358,7 @@ function ProjectBriefPage() {
                     )}
 
                     <p className="brief-version-note">
-                        Current brief version: v{data.versions[0]?.versionLabel ?? "1.0"}
+                        Current brief version: v{data.versions[0]?.versionLabel ?? "1.0.0"}
                         {" — "}
                         <Link to={`/history?projectId=${projectId}`}>
                             View version history

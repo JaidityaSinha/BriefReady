@@ -37,7 +37,7 @@ class ScopeChangePersistenceServiceTest {
                 mock(RequirementRelationRepository.class);
         List<ScopeChange> savedChanges = new ArrayList<>();
         List<Evidence> savedEvidence = new ArrayList<>();
-        when(projects.findById(projectId)).thenReturn(Optional.of(project));
+        when(projects.findByIdAndDeletedAtIsNull(projectId)).thenReturn(Optional.of(project));
         when(changes.save(any(ScopeChange.class))).thenAnswer(invocation -> {
             ScopeChange change = invocation.getArgument(0);
             change.setId(UUID.randomUUID());
@@ -89,7 +89,7 @@ class ScopeChangePersistenceServiceTest {
         ProjectRepository projects = mock(ProjectRepository.class);
         ScopeChangeRepository changes = mock(ScopeChangeRepository.class);
         EvidenceRepository evidence = mock(EvidenceRepository.class);
-        when(projects.findById(projectId)).thenReturn(Optional.of(project));
+        when(projects.findByIdAndDeletedAtIsNull(projectId)).thenReturn(Optional.of(project));
         ScopeChangePersistenceService service = service(
                 projects, changes, mock(RequirementRepository.class), evidence,
                 mock(RequirementRelationRepository.class),
@@ -160,8 +160,7 @@ class ScopeChangePersistenceServiceTest {
                 evidenceItem.getLifecycleStatus());
         assertEquals(requirementId, evidenceItem.getRequirement().getId());
         verify(requirements, times(1)).save(requirement);
-        verify(versions, times(1)).createNextMinorVersion(
-                project, "Scope change incorporated: Analytics");
+        verify(versions, never()).createNextMinorVersion(any(), anyString());
     }
 
     @Test
@@ -221,8 +220,7 @@ class ScopeChangePersistenceServiceTest {
         assertEquals(RequirementStatus.INFERRED, created.getValue().getStatus());
         assertEquals(ApprovalStatus.PENDING,
                 created.getValue().getApprovalStatus());
-        verify(versions).createNextMinorVersion(
-                project, "Scope change incorporated: Analytics");
+        verify(versions, never()).createNextMinorVersion(any(), anyString());
     }
 
     @Test
@@ -287,8 +285,7 @@ class ScopeChangePersistenceServiceTest {
         assertEquals(ApprovalStatus.PENDING, requirement.getApprovalStatus());
         assertEquals("Public site", requirement.getApprovedTitle());
         assertEquals(ScopeChangeReviewStatus.ACCEPTED, change.getReviewStatus());
-        verify(versions, times(1)).createNextMinorVersion(
-                project, "Scope change incorporated: Analytics");
+        verify(versions, never()).createNextMinorVersion(any(), anyString());
     }
 
     @Test
@@ -330,7 +327,7 @@ class ScopeChangePersistenceServiceTest {
         assertEquals(ScopeChangeReviewStatus.ACCEPTED, change.getReviewStatus());
         assertEquals(ApprovalStatus.APPROVED, requirement.getApprovalStatus());
         verify(requirements, never()).delete(any());
-        verify(versions, times(2)).createNextMinorVersion(eq(project), anyString());
+        verify(versions, times(1)).createNextMinorVersion(eq(project), anyString());
     }
 
     @Test
@@ -367,11 +364,11 @@ class ScopeChangePersistenceServiceTest {
         assertEquals(ScopeRemovalReviewStatus.REJECTED,
                 change.getRemovalReviewStatus());
         verify(requirements, never()).delete(any());
-        verify(versions, times(2)).createNextMinorVersion(eq(project), anyString());
+        verify(versions, never()).createNextMinorVersion(any(), anyString());
     }
 
     @Test
-    void rejectedProposalLeavesRequirementsUntouchedAndVersionsOnce() {
+    void rejectedProposalLeavesRequirementsUntouchedAndDoesNotVersion() {
         UUID projectId = UUID.randomUUID();
         UUID requirementId = UUID.randomUUID();
         UUID changeId = UUID.randomUUID();
@@ -398,8 +395,7 @@ class ScopeChangePersistenceServiceTest {
         assertEquals(ScopeChangeReviewStatus.REJECTED, change.getReviewStatus());
         assertNull(change.getResultingRequirement());
         verifyNoInteractions(requirements);
-        verify(versions, times(1)).createNextMinorVersion(
-                project, "Scope change rejected: Analytics");
+        verify(versions, never()).createNextMinorVersion(any(), anyString());
     }
 
     @Test

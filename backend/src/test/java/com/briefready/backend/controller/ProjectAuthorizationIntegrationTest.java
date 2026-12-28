@@ -146,7 +146,7 @@ class ProjectAuthorizationIntegrationTest {
                         + "/requirements/" + requirement.getId())
                         .header("Authorization", "Bearer " + developerToken)
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"title\":\"Proposed title\",\"description\":\"Proposed description\"}"))
+                        .content("{\"title\":\"Proposed title\",\"description\":\"Proposed description\",\"expectedVersionNumber\":0}"))
                 .andExpect(status().isOk())
                 .andReturn().getResponse().getContentAsString();
         assertEquals("PENDING", objectMapper.readTree(updated)

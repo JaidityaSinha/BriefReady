@@ -39,7 +39,7 @@ class AdversarialFindingReviewServiceTest {
         AdversarialFindingReviewEventRepository events=mock(AdversarialFindingReviewEventRepository.class);
         UserAccountRepository users=mock(UserAccountRepository.class);
         when(runs.findByIdAndProjectId(runId,projectId)).thenReturn(Optional.of(run));
-        when(findings.findByIdAndRunId(findingId,runId)).thenReturn(Optional.of(finding));
+        when(findings.findByIdAndRunIdForUpdate(findingId,runId)).thenReturn(Optional.of(finding));
         when(users.findById(userId)).thenReturn(Optional.of(actor));
         var service=new AdversarialFindingReviewService(findings,events,runs,users,new ObjectMapper(),new AdversarialIntegrityService(),
                 mock(BriefVersioningService.class),mock(AdversarialStalenessService.class));
@@ -75,6 +75,7 @@ class AdversarialFindingReviewServiceTest {
         BriefVersioningService versioning=mock(BriefVersioningService.class);
         when(runs.findByIdAndProjectId(runId,projectId)).thenReturn(Optional.of(run));
         when(findings.findByIdAndRunId(findingId,runId)).thenReturn(Optional.of(finding));
+        when(findings.findByIdAndRunIdForUpdate(findingId,runId)).thenReturn(Optional.of(finding));
         when(users.findById(userId)).thenReturn(Optional.of(actor));
         var service=new AdversarialFindingReviewService(findings,events,runs,users,new ObjectMapper(),
                 new AdversarialIntegrityService(),versioning,mock(AdversarialStalenessService.class));
@@ -124,6 +125,7 @@ class AdversarialFindingReviewServiceTest {
         BriefVersioningService versioning=mock(BriefVersioningService.class);
         when(runs.findByIdAndProjectId(runId,projectId)).thenReturn(Optional.of(run));
         when(findings.findByIdAndRunId(findingId,runId)).thenReturn(Optional.of(finding));
+        when(findings.findByIdAndRunIdForUpdate(findingId,runId)).thenReturn(Optional.of(finding));
         when(users.findById(userId)).thenReturn(Optional.of(actor));
         when(versioning.createAdversarialPatch(eq(project),anyString(),anyMap())).thenReturn(version);
         var service=new AdversarialFindingReviewService(findings,events,runs,users,new ObjectMapper(),
@@ -132,13 +134,16 @@ class AdversarialFindingReviewServiceTest {
         var result=service.review(projectId,runId,findingId,new AdversarialFindingReviewRequest(
                 AdversarialReviewStatus.ADDRESSED,"Add per-project access checks.",null,null),
                 new AuthenticatedUser(userId,actor.getEmail(),actor.getDisplayName(),UUID.randomUUID()));
+        service.review(projectId,runId,findingId,new AdversarialFindingReviewRequest(
+                AdversarialReviewStatus.ADDRESSED,"Add per-project access checks.",null,null),
+                new AuthenticatedUser(userId,actor.getEmail(),actor.getDisplayName(),UUID.randomUUID()));
 
         var saved=org.mockito.ArgumentCaptor.forClass(AdversarialFindingReviewEvent.class);
-        verify(events).save(saved.capture());
+        verify(events,times(1)).save(saved.capture());
         assertEquals(AdversarialReviewStatus.ADDRESSED,result.reviewStatus());
         assertEquals(version.getId(),result.resolutionBriefVersionId());
         assertEquals(version,saved.getValue().getBriefVersion());
-        verify(versioning).createAdversarialPatch(eq(project),anyString(),anyMap());
+        verify(versioning,times(1)).createAdversarialPatch(eq(project),anyString(),anyMap());
     }
 
     private AdversarialFindingReviewService service(){return new AdversarialFindingReviewService(

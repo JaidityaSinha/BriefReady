@@ -15,17 +15,22 @@ import type {
     RequirementResponse,
     ScopeChangeResponse,
     ScopeDriftAnalysisResponse,
-    TeamMember, TeamInvitation, CreatedInvitation, TeamAuditEntry, ProjectRole,
+    TeamMember, TeamInvitation, ReceivedTeamInvitation, InvitationActionResult,
+    CreatedInvitation, TeamAuditEntry, ProjectRole,
 } from "../types/api";
 
 export async function getTeamMembers(projectId: string): Promise<TeamMember[]> { return (await api.get<TeamMember[]>(`/projects/${projectId}/team/members`)).data; }
 export async function getTeamInvitations(projectId: string): Promise<TeamInvitation[]> { return (await api.get<TeamInvitation[]>(`/projects/${projectId}/team/invitations`)).data; }
+export async function getReceivedTeamInvitations(): Promise<ReceivedTeamInvitation[]> { return (await api.get<ReceivedTeamInvitation[]>("/team/invitations/received")).data; }
 export async function getTeamAudit(projectId: string): Promise<TeamAuditEntry[]> { return (await api.get<TeamAuditEntry[]>(`/projects/${projectId}/team/audit`)).data; }
 export async function inviteTeamMember(projectId: string, email: string, role: ProjectRole): Promise<CreatedInvitation> { return (await api.post<CreatedInvitation>(`/projects/${projectId}/team/invitations`, { email, role })).data; }
 export async function updateTeamRole(projectId: string, userId: string, role: ProjectRole): Promise<TeamMember> { return (await api.put<TeamMember>(`/projects/${projectId}/team/members/${userId}/role`, { role })).data; }
 export async function removeTeamMember(projectId: string, userId: string): Promise<void> { await api.delete(`/projects/${projectId}/team/members/${userId}`); }
 export async function leaveProject(projectId: string): Promise<void> { await api.post(`/projects/${projectId}/team/leave`); }
 export async function revokeTeamInvitation(projectId: string, invitationId: string): Promise<void> { await api.post(`/projects/${projectId}/team/invitations/${invitationId}/revoke`); }
+export async function resendTeamInvitation(projectId: string, invitationId: string): Promise<CreatedInvitation> { return (await api.post<CreatedInvitation>(`/projects/${projectId}/team/invitations/${invitationId}/resend`)).data; }
+export async function acceptReceivedTeamInvitation(invitationId: string): Promise<InvitationActionResult> { return (await api.post<InvitationActionResult>(`/team/invitations/${invitationId}/accept`)).data; }
+export async function rejectReceivedTeamInvitation(invitationId: string): Promise<InvitationActionResult> { return (await api.post<InvitationActionResult>(`/team/invitations/${invitationId}/reject`)).data; }
 export async function inviteOwnershipTransfer(projectId: string, userId: string): Promise<{id:string;recipientUserId:string;expiresAt:string;acceptanceUrl:string}> { return (await api.post(`/projects/${projectId}/team/ownership-transfers`, { userId })).data; }
 export async function acceptTeamToken(kind: "invite" | "ownership", token: string): Promise<{accepted:boolean;message:string;projectId:string|null}> { const endpoint = kind === "invite" ? "/team/invitations/accept" : "/team/ownership-transfers/accept"; return (await api.post(endpoint, { token })).data; }
 export async function startAdversarialRun(projectId:string):Promise<AdversarialRun>{return (await api.post<AdversarialRun>(`/projects/${projectId}/adversarial/runs`)).data;}
@@ -71,6 +76,7 @@ export async function getProject(
 
 export async function deleteProject(projectId: string): Promise<void> {
     await api.delete(`/projects/${projectId}`);
+    window.dispatchEvent(new Event("briefready:projects-changed"));
 }
 
 export async function getProjectRequirements(
@@ -108,10 +114,11 @@ export async function updateRequirement(
     requirementId: string,
     title: string,
     description: string,
+    expectedVersionNumber: number,
 ): Promise<RequirementResponse> {
     const response = await api.put<RequirementResponse>(
         `/projects/${projectId}/requirements/${requirementId}`,
-        { title, description },
+        { title, description, expectedVersionNumber },
     );
     return response.data;
 }
@@ -138,10 +145,11 @@ export async function answerClarification(
     projectId: string,
     clarificationId: string,
     answer: string,
+    expectedVersionNumber: number,
 ): Promise<ClarificationResponse> {
     const response = await api.put<ClarificationResponse>(
         `/projects/${projectId}/clarifications/${clarificationId}/answer`,
-        { answer },
+        { answer, expectedVersionNumber },
     );
     return response.data;
 }

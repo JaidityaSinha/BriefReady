@@ -18,7 +18,7 @@ import static org.mockito.Mockito.*;
 class BriefVersioningServiceTest {
 
     @Test
-    void incrementsMinorVersionsAndResetsMinorVersionForMajorChanges()
+    void incrementsMajorMinorAndPatchComponentsWithExpectedResets()
             throws Exception {
         UUID projectId = UUID.randomUUID();
         Project project = Project.builder()
@@ -77,25 +77,31 @@ class BriefVersioningServiceTest {
         List<BriefVersion> sequence = List.of(
                 service.createNextMajorVersion(project, "Initial brief"),
                 service.createNextMinorVersion(project, "Scope update"),
+                service.createNextPatchVersion(project, "Approved adversarial resolution"),
                 service.createNextMinorVersion(project, "Scope update"),
                 service.createNextMajorVersion(project, "Requirement update"),
-                service.createNextMinorVersion(project, "Scope update")
+                service.createNextPatchVersion(project, "Approved adversarial resolution")
         );
 
+        assertSame(sequence.getLast(), service.createNextPatchVersion(
+                project, "Approved adversarial resolution"));
+        assertEquals(sequence.size(), savedVersions.size());
+
         assertEquals(
-                List.of(1, 2, 3, 4, 5),
+                List.of(1, 2, 3, 4, 5, 6),
                 sequence.stream().map(BriefVersion::getVersionNumber).toList()
         );
         assertEquals(
-                List.of("1.0", "1.1", "1.2", "2.0", "2.1"),
+                List.of("1.0.0", "1.1.0", "1.1.1", "1.2.0", "2.0.0", "2.0.1"),
                 sequence.stream()
                         .map(version -> BriefVersioningService.versionLabel(
                                 version.getMajorVersion(),
-                                version.getMinorVersion()))
+                                version.getMinorVersion(),
+                                version.getPatchVersion()))
                         .toList()
         );
         List<String> expectedLabels =
-                List.of("1.0", "1.1", "1.2", "2.0", "2.1");
+                List.of("1.0.0", "1.1.0", "1.1.1", "1.2.0", "2.0.0", "2.0.1");
         ObjectMapper objectMapper = new ObjectMapper();
         for (int index = 0; index < sequence.size(); index++) {
             BriefVersion version = sequence.get(index);
@@ -108,6 +114,8 @@ class BriefVersioningServiceTest {
                     snapshot.get("majorVersion").asInt());
             assertEquals(version.getMinorVersion(),
                     snapshot.get("minorVersion").asInt());
+            assertEquals(version.getPatchVersion(),
+                    snapshot.get("patchVersion").asInt());
         }
     }
 
@@ -216,16 +224,17 @@ class BriefVersioningServiceTest {
         assertEquals(0, created.getMinorVersion());
 
         assertEquals(
-                "2.0",
+                "2.0.0",
                 BriefVersioningService.versionLabel(
                         created.getMajorVersion(),
-                        created.getMinorVersion()
+                        created.getMinorVersion(),
+                        created.getPatchVersion()
                 )
         );
 
         JsonNode snapshot = new ObjectMapper().readTree(created.getSnapshot());
 
-        assertEquals("2.0", snapshot.get("versionLabel").asString());
+        assertEquals("2.0.0", snapshot.get("versionLabel").asString());
         assertEquals(previousSnapshot, previous.getSnapshot());
         assertEquals("Login", snapshot.get("projectOverview").asString());
 

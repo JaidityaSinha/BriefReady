@@ -43,7 +43,7 @@ public class AdversarialContextSnapshotService {
 
     @Transactional(readOnly = true)
     public CapturedSnapshot capture(UUID projectId) {
-        Project project = projects.findById(projectId)
+        Project project = projects.findByIdAndDeletedAtIsNull(projectId)
                 .orElseThrow(() -> new ResourceNotFoundException("Project " + projectId + " was not found"));
         var projectVersions = versions.findByProjectIdOrderByVersionNumberDesc(projectId);
         var latestVersion = projectVersions.isEmpty() ? null : projectVersions.getFirst();
@@ -99,11 +99,17 @@ public class AdversarialContextSnapshotService {
         snapshot.put("briefVersion", latestVersion == null ? null : map(
                 "id", latestVersion.getId(), "versionNumber", latestVersion.getVersionNumber(),
                 "majorVersion", latestVersion.getMajorVersion(), "minorVersion", latestVersion.getMinorVersion(),
+                "patchVersion", latestVersion.getPatchVersion(),
+                "versionLabel", BriefVersioningService.versionLabel(latestVersion.getMajorVersion(),
+                        latestVersion.getMinorVersion(), latestVersion.getPatchVersion()),
                 "snapshot", latestVersion.getSnapshot(), "changeSummary", latestVersion.getChangeSummary()));
         snapshot.put("briefHistory", projectVersions.stream()
                 .sorted(Comparator.comparing(item -> item.getVersionNumber()))
                 .map(item -> map("id", item.getId(), "versionNumber", item.getVersionNumber(),
                         "majorVersion", item.getMajorVersion(), "minorVersion", item.getMinorVersion(),
+                        "patchVersion", item.getPatchVersion(),
+                        "versionLabel", BriefVersioningService.versionLabel(item.getMajorVersion(),
+                                item.getMinorVersion(), item.getPatchVersion()),
                         "changeSummary", item.getChangeSummary()))
                 .toList());
         snapshot.put("relationships", relations.findByProjectId(projectId).stream()

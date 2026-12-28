@@ -238,11 +238,10 @@ accepted; invitation states are `PENDING`, `ACCEPTED`, `REJECTED`, `EXPIRED`,
 and `REVOKED`. Inbox actions verify the authenticated account email and
 acceptance creates membership with the exact invited role in the same transaction.
 
-Configure the API with `SMTP_HOST`, `SMTP_PORT`, `SMTP_USERNAME`, `SMTP_PASSWORD`,
-`SMTP_AUTH`, `SMTP_STARTTLS`, `SMTP_SSL`, `SMTP_CONNECTION_TIMEOUT`,
-`SMTP_TIMEOUT`, `SMTP_WRITE_TIMEOUT`, and `INVITATION_FROM_EMAIL`. Set these as
-Railway backend-service variables using credentials and a verified sender from
-your SMTP provider; never put SMTP credentials in frontend variables.
+Configure the API with `RESEND_API_KEY` and `INVITATION_FROM_EMAIL`; the optional
+`RESEND_API_BASE_URL` defaults to `https://api.resend.com`. Set the key as a
+Railway backend-service variable and use a sender address verified with Resend.
+Never put the API key in frontend variables.
 
 Owners can invite Project Managers, Developers, and Viewers. Project Managers
 can invite and manage Developers and Viewers only. Only an Owner can initiate a

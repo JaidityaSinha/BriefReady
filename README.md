@@ -159,16 +159,8 @@ Open [http://localhost:5173](http://localhost:5173).
 | `LEGACY_PROJECT_OWNER_EMAIL` | API | Optional existing account email to assign ownership of projects created before authentication |
 | `AI_SERVICE_URL` | API | Base URL of the AI service |
 | `FRONTEND_ORIGIN` | API | Allowed frontend origin for browser requests |
-| `SMTP_HOST` | API | SMTP server hostname used to deliver project invitations |
-| `SMTP_PORT` | API | SMTP port; defaults to `587` |
-| `SMTP_USERNAME` | API | SMTP account username, when required by the provider |
-| `SMTP_PASSWORD` | API | SMTP account password or provider app password; keep secret |
-| `SMTP_AUTH` | API | Whether SMTP authentication is enabled; defaults to `true` |
-| `SMTP_STARTTLS` | API | Enable STARTTLS; defaults to `true` |
-| `SMTP_SSL` | API | Enable implicit TLS (typically for port `465`); defaults to `false` |
-| `SMTP_CONNECTION_TIMEOUT` | API | SMTP connection timeout in milliseconds; defaults to `5000` |
-| `SMTP_TIMEOUT` | API | SMTP response timeout in milliseconds; defaults to `5000` |
-| `SMTP_WRITE_TIMEOUT` | API | SMTP write timeout in milliseconds; defaults to `5000` |
+| `RESEND_API_KEY` | API | Resend API key used to deliver project invitations; keep secret |
+| `RESEND_API_BASE_URL` | API | Resend API base URL; defaults to `https://api.resend.com` |
 | `INVITATION_FROM_EMAIL` | API | Verified sender address for BriefReady invitation emails |
 | `VITE_API_BASE_URL` | Frontend build/dev | API base URL, including `/api/v1`; defaults to local port 8080 |
 | `DDL_AUTO` | API | Hibernate schema behavior; local default is `update` |
@@ -188,7 +180,7 @@ For a production deployment:
 - Point the frontend build’s `VITE_API_BASE_URL` to the public API base URL ending in `/api/v1`.
 - Set `FRONTEND_ORIGIN` to the deployed frontend origin and enable SPA fallback to `index.html` for the routes above.
 - Apply all SQL migration scripts under `backend/src/main/resources/db/migration` in version order (V1–V13), then set `DDL_AUTO=validate`.
-- On Railway, configure the SMTP variables above on the Spring Boot backend service with values from your mail provider. At minimum, set `SMTP_HOST`, `SMTP_PORT`, `SMTP_USERNAME`, `SMTP_PASSWORD`, and `INVITATION_FROM_EMAIL`; use provider-required values for `SMTP_AUTH`, `SMTP_STARTTLS`, and `SMTP_SSL`. Invitation creation returns an error and rolls back if SMTP delivery is unavailable.
+- On Railway, set `RESEND_API_KEY` and `INVITATION_FROM_EMAIL` on the Spring Boot backend service. The sender address must be verified with Resend. Invitation creation returns an error and rolls back if Resend delivery is unavailable.
 - Use a Java 25 runtime for the Spring API.
 
 **Access note:** The application requires sign-in and checks project membership and roles. Keep JWT, database, and AI-service credentials secret, and use HTTPS for deployed environments. CORS is not a substitute for authentication.

@@ -9,6 +9,7 @@ import com.briefready.backend.security.AuthenticatedUser;
 import org.junit.jupiter.api.Test;
 import tools.jackson.databind.ObjectMapper;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 import static org.junit.jupiter.api.Assertions.*;
@@ -55,7 +56,7 @@ class AdversarialFindingReviewServiceTest {
     }
 
     @Test
-    void acceptedAndRejectedExplanationsArePersistedWithoutCreatingBriefPatches() {
+    void acceptedAndRejectedDecisionsAndResponsesArePersistedAsPatchHistory() {
         UUID projectId=UUID.randomUUID(),runId=UUID.randomUUID(),findingId=UUID.randomUUID(),userId=UUID.randomUUID();
         var project=Project.builder().id(projectId).build();
         var actor=UserAccount.builder().id(userId).email("person@example.com")
@@ -73,10 +74,19 @@ class AdversarialFindingReviewServiceTest {
         AdversarialFindingReviewEventRepository events=mock(AdversarialFindingReviewEventRepository.class);
         UserAccountRepository users=mock(UserAccountRepository.class);
         BriefVersioningService versioning=mock(BriefVersioningService.class);
+        var version=BriefVersion.builder().id(UUID.randomUUID()).project(project).versionNumber(2)
+                .majorVersion(1).minorVersion(0).patchVersion(1).snapshot("{}")
+                .changeSummary("Adversarial review event").build();
         when(runs.findByIdAndProjectId(runId,projectId)).thenReturn(Optional.of(run));
-        when(findings.findByIdAndRunId(findingId,runId)).thenReturn(Optional.of(finding));
         when(findings.findByIdAndRunIdForUpdate(findingId,runId)).thenReturn(Optional.of(finding));
         when(users.findById(userId)).thenReturn(Optional.of(actor));
+        when(events.saveAndFlush(any(AdversarialFindingReviewEvent.class))).thenAnswer(invocation -> {
+            var event=(AdversarialFindingReviewEvent)invocation.getArgument(0);
+            return AdversarialFindingReviewEvent.builder().id(UUID.randomUUID()).finding(event.getFinding())
+                    .actor(event.getActor()).eventType(event.getEventType()).status(event.getStatus())
+                    .resolution(event.getResolution()).createdAt(com.briefready.backend.util.UtcDateTime.now()).build();
+        });
+        when(versioning.createAdversarialPatch(eq(project),anyString(),anyMap())).thenReturn(version);
         var service=new AdversarialFindingReviewService(findings,events,runs,users,new ObjectMapper(),
                 new AdversarialIntegrityService(),versioning,mock(AdversarialStalenessService.class));
         var authenticated=new AuthenticatedUser(userId,actor.getEmail(),actor.getDisplayName(),UUID.randomUUID());
@@ -96,9 +106,18 @@ class AdversarialFindingReviewServiceTest {
                 .map(AdversarialFindingReviewEvent::getEventType).toList());
         assertEquals(List.of("Valid risk; retain this decision.","This scenario is outside scope.","A follow-up note."),
                 saved.getAllValues().stream().map(AdversarialFindingReviewEvent::getResolution).toList());
+        assertTrue(saved.getAllValues().stream().allMatch(event -> event.getBriefVersion() == version));
+        var patches=org.mockito.ArgumentCaptor.forClass(Map.class);
+        verify(versioning,times(3)).createAdversarialPatch(eq(project),anyString(),patches.capture());
+        assertEquals(List.of("DECISION","DECISION","RESPONSE"),patches.getAllValues().stream()
+                .map(patch -> patch.get("eventType")).toList());
+        assertEquals(List.of("ACCEPTED","REJECTED","REJECTED"),patches.getAllValues().stream()
+                .map(patch -> patch.get("status")).toList());
+        assertTrue(patches.getAllValues().stream().allMatch(patch ->
+                "ADVERSARIAL_REVIEW_EVENT".equals(patch.get("patchType")) && patch.get("eventId") != null));
         assertEquals(AdversarialReviewStatus.REJECTED,finding.getReviewStatus());
         assertNull(finding.getResolutionBriefVersion());
-        verify(versioning,never()).createAdversarialPatch(eq(project),anyString(),anyMap());
+        verify(events,times(3)).saveAndFlush(any(AdversarialFindingReviewEvent.class));
     }
 
     @Test

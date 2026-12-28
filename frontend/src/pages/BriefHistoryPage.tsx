@@ -148,6 +148,47 @@ function compareSnapshots(
             });
         }
     }
+
+    const previousAdversarialPatch = before.adversarialPatch;
+    const currentAdversarialPatch = after.adversarialPatch;
+    if (currentAdversarialPatch != null
+            && JSON.stringify(previousAdversarialPatch) !== JSON.stringify(currentAdversarialPatch)) {
+        const patch = typeof currentAdversarialPatch === "object"
+                && currentAdversarialPatch !== null
+                && !Array.isArray(currentAdversarialPatch)
+            ? currentAdversarialPatch as Record<string, unknown>
+            : {};
+        const findingTitle = typeof patch.findingTitle === "string"
+            ? patch.findingTitle
+            : "Adversarial finding";
+        const text = typeof patch.text === "string" && patch.text.trim()
+            ? `: ${patch.text}`
+            : "";
+
+        if (patch.patchType === "ADVERSARIAL_REVIEW_EVENT") {
+            if (patch.eventType === "RESPONSE") {
+                changes.push({
+                    label: "Human response added",
+                    description: `${findingTitle}${text}`,
+                });
+            } else {
+                const status = typeof patch.status === "string"
+                    ? patch.status.toLowerCase().replaceAll("_", " ")
+                    : "reviewed";
+                changes.push({
+                    label: "Adversarial decision recorded",
+                    description: `${status.charAt(0).toUpperCase()}${status.slice(1)} · ${findingTitle}${text}`,
+                });
+            }
+        } else {
+            changes.push({
+                label: "Adversarial resolution committed",
+                description: typeof patch.patchType === "string"
+                    ? patch.patchType.replaceAll("_", " ").toLowerCase()
+                    : "Approved brief change",
+            });
+        }
+    }
     return changes;
 }
 
@@ -491,7 +532,7 @@ function BriefHistoryPage() {
                                 {currentVersion.snapshot.adversarialPatch != null && (
                                     <section className="history-snapshot-section">
                                         <div className="history-section-heading">
-                                            <h3>Adversarial finding patch</h3>
+                                            <h3>Adversarial activity</h3>
                                         </div>
                                         <pre className="history-adversarial-patch">
                                             {typeof currentVersion.snapshot.adversarialPatch === "string"

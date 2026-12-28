@@ -4,6 +4,7 @@
     <file url="file://$PROJECT_DIR$/backend/src/main/resources/db/migration/V10__adversarial_review_patch_history.sql" dialect="PostgreSQL" />
     <file url="file://$PROJECT_DIR$/backend/src/main/resources/db/migration/V11__project_invitation_rejection.sql" dialect="PostgreSQL" />
     <file url="file://$PROJECT_DIR$/backend/src/main/resources/db/migration/V12__archive_deleted_projects.sql" dialect="PostgreSQL" />
+    <file url="file://$PROJECT_DIR$/backend/src/main/resources/db/migration/V13__brief_version_patch_component.sql" dialect="PostgreSQL" />
     <file url="file://$PROJECT_DIR$/backend/src/main/resources/db/migration/V1__scope_drift_brief_lifecycle.sql" dialect="PostgreSQL" />
     <file url="file://$PROJECT_DIR$/backend/src/main/resources/db/migration/V2__brief_version_semantic_components.sql" dialect="PostgreSQL" />
     <file url="file://$PROJECT_DIR$/backend/src/main/resources/db/migration/V3__authentication.sql" dialect="PostgreSQL" />

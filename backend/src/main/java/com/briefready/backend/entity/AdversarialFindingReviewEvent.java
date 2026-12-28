@@ -15,6 +15,7 @@ public class AdversarialFindingReviewEvent {
     private AdversarialFinding finding;
     @ManyToOne(fetch=FetchType.LAZY, optional=false) @JoinColumn(name="actor_user_id", nullable=false)
     private UserAccount actor;
+    @Setter
     @ManyToOne(fetch=FetchType.LAZY) @JoinColumn(name="brief_version_id")
     private BriefVersion briefVersion;
     @Builder.Default
